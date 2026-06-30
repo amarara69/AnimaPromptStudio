@@ -1,0 +1,268 @@
+from flask import Flask, jsonify, request, send_from_directory, Response
+import requests
+
+from .comfyui import ComfyUIClient
+from .generated_assets import GeneratedAssetStore
+from .llm import LLMClient
+from .prompting import build_raw_prompt, tag_values
+from .run_log import RunLog
+from .tags import TagRepository
+from .workflow import WorkflowService
+
+
+def create_app(config):
+    app = Flask(__name__, static_folder="../static", static_url_path="/static")
+    log = RunLog()
+    tags = TagRepository(config, log)
+    workflow_service = WorkflowService(config, log)
+    comfyui = ComfyUIClient(config, log)
+    generated_assets = GeneratedAssetStore(config, log)
+    llm = LLMClient(config, log)
+
+    @app.get("/")
+    def index():
+        return send_from_directory(app.static_folder, "index.html")
+
+    @app.get("/api/catalog")
+    def catalog():
+        payload = tags.catalog()
+        payload["default_prefix"] = config["raw_prompt"]["default_prefix"]
+        payload["image_size"] = default_image_size(config)
+        payload["comfyui"] = comfyui.status()
+        return jsonify(payload)
+
+    @app.post("/api/reload-data")
+    def reload_data():
+        tags.reload()
+        return jsonify({"ok": True, **tags.catalog()})
+
+    @app.get("/api/tags")
+    def query_tags():
+        return jsonify(tags.query(
+            group=request.args.get("group", "all"),
+            q=request.args.get("q", ""),
+            page=request.args.get("page", 1),
+            page_size=request.args.get("page_size", 30),
+            source=request.args.get("source", "all"),
+            image=request.args.get("image", "all"),
+            sort=request.args.get("sort"),
+            filters=request.args.getlist("filter"),
+            seed=request.args.get("seed"),
+            liked_ids=request.args.getlist("liked"),
+        ))
+
+    @app.get("/api/facets")
+    def query_facets():
+        return jsonify(tags.facets(
+            group=request.args.get("group", "all"),
+        ))
+
+    @app.get("/api/facet")
+    def query_facet():
+        return jsonify(tags.facets(
+            group=request.args.get("group", "all"),
+            facet=request.args.get("facet"),
+            q=request.args.get("q", ""),
+        ))
+
+    @app.post("/api/prepare-prompt")
+    def prepare_prompt():
+        payload = request.get_json(force=True)
+        try:
+            selected_tags = payload.get("tags", [])
+            extra_direction = payload.get("extra_direction", "")
+            if payload.get("use_llm", False):
+                final_prompt = llm.generate(selected_tags, extra_direction)
+                mode = "llm"
+            else:
+                final_prompt = payload.get("final_prompt") or build_raw_prompt(
+                    payload.get("raw_prefix", config["raw_prompt"]["default_prefix"]),
+                    selected_tags,
+                    extra_direction,
+                )
+                mode = "raw"
+            return jsonify({
+                "ok": True,
+                "mode": mode,
+                "selected_tags": tag_values(selected_tags),
+                "final_prompt": final_prompt,
+            })
+        except Exception as exc:
+            log.error("Prompt preparation failed.", exc=exc)
+            return jsonify({"ok": False, "error": str(exc)}), 500
+
+    @app.post("/api/generate")
+    def generate():
+        payload = request.get_json(force=True)
+        try:
+            selected_tags = payload.get("tags", [])
+            extra_direction = payload.get("extra_direction", "")
+            use_llm = bool(payload.get("use_llm", False))
+            image_size = image_size_from_payload(payload, config)
+            if payload.get("prompt_prepared") and payload.get("final_prompt"):
+                final_prompt = payload.get("final_prompt")
+                mode = payload.get("prompt_mode") or ("llm" if use_llm else "raw")
+            elif use_llm:
+                final_prompt = llm.generate(selected_tags, extra_direction)
+                mode = "llm"
+            else:
+                final_prompt = payload.get("final_prompt") or build_raw_prompt(
+                    payload.get("raw_prefix", config["raw_prompt"]["default_prefix"]),
+                    selected_tags,
+                    extra_direction,
+                )
+                mode = "raw"
+
+            workflow, workflow_path = workflow_service.write_prompt(final_prompt, image_size=image_size)
+            comfy_payload = {"submitted": False, "prompt_id": None, "images": []}
+            if payload.get("submit_to_comfyui", False):
+                comfy_payload = comfyui.generate(workflow)
+            saved_payload = generated_assets.save_run(
+                final_prompt=final_prompt,
+                mode=mode,
+                selected_tags=tag_values(selected_tags),
+                tags=selected_tags,
+                workflow_path=workflow_path,
+                comfy_payload=comfy_payload,
+                image_size=image_size,
+                label="selected",
+            )
+
+            return jsonify({
+                "ok": True,
+                "mode": mode,
+                "selected_tags": tag_values(selected_tags),
+                "final_prompt": final_prompt,
+                "workflow_path": workflow_path,
+                "image_size": image_size,
+                "comfyui": comfy_payload,
+                "saved": saved_payload,
+            })
+        except Exception as exc:
+            log.error("Generation failed.", exc=exc)
+            return jsonify({"ok": False, "error": str(exc)}), 500
+
+    @app.post("/api/random-batch")
+    def random_batch():
+        payload = request.get_json(force=True)
+        try:
+            count = max(int(payload.get("count", 1)), 1)
+            counts = {
+                "artist": payload.get("artist_count", 0),
+                "character": payload.get("character_count", 0),
+                "clothing": payload.get("clothing_count", 0),
+                "scene": payload.get("scene_count", 0),
+                "action": payload.get("action_count", 0),
+                "style": payload.get("style_count", 0),
+                "lighting": payload.get("lighting_count", 0),
+                "composition": payload.get("composition_count", 0),
+            }
+            fixed_tags = payload.get("fixed_tags", [])
+            random_filters = payload.get("random_filters") or {}
+            random_queries = payload.get("random_queries") or {}
+            image_size = image_size_from_payload(payload, config)
+            results = []
+            for index in range(count):
+                selected = tags.random_tags(
+                    counts,
+                    fixed_tags=fixed_tags,
+                    filters_by_group=random_filters,
+                    queries_by_group=random_queries,
+                )
+                prompt_payload = {
+                    "tags": selected,
+                    "extra_direction": payload.get("extra_direction", ""),
+                    "use_llm": payload.get("use_llm", False),
+                    "raw_prefix": payload.get("raw_prefix", config["raw_prompt"]["default_prefix"]),
+                    "submit_to_comfyui": payload.get("submit_to_comfyui", False),
+                }
+                if prompt_payload["use_llm"]:
+                    final_prompt = llm.generate(selected, prompt_payload["extra_direction"])
+                    mode = "llm"
+                else:
+                    final_prompt = build_raw_prompt(
+                        prompt_payload["raw_prefix"],
+                        selected,
+                        prompt_payload["extra_direction"],
+                    )
+                    mode = "raw"
+                workflow, workflow_path = workflow_service.write_prompt(final_prompt, image_size=image_size)
+                comfy_payload = {"submitted": False, "prompt_id": None, "images": []}
+                if prompt_payload["submit_to_comfyui"]:
+                    comfy_payload = comfyui.generate(workflow)
+                saved_payload = generated_assets.save_run(
+                    final_prompt=final_prompt,
+                    mode=mode,
+                    selected_tags=tag_values(selected),
+                    tags=selected,
+                    workflow_path=workflow_path,
+                    comfy_payload=comfy_payload,
+                    image_size=image_size,
+                    label=f"random-{index + 1:02d}",
+                )
+                results.append({
+                    "ok": True,
+                    "index": index + 1,
+                    "mode": mode,
+                    "selected_tags": tag_values(selected),
+                    "tags": selected,
+                    "final_prompt": final_prompt,
+                    "workflow_path": workflow_path,
+                    "image_size": image_size,
+                    "comfyui": comfy_payload,
+                    "saved": saved_payload,
+                })
+            return jsonify({"ok": True, "results": results})
+        except Exception as exc:
+            log.error("Random batch failed.", exc=exc)
+            return jsonify({"ok": False, "error": str(exc)}), 500
+
+    @app.get("/api/comfy-image")
+    def comfy_image():
+        try:
+            params = {
+                "filename": request.args.get("filename", ""),
+                "type": request.args.get("type", "output"),
+                "subfolder": request.args.get("subfolder", ""),
+            }
+            base_url = config["comfyui"]["base_url"].rstrip("/")
+            upstream = requests.get(f"{base_url}/view", params=params, timeout=60)
+            upstream.raise_for_status()
+            return Response(upstream.content, content_type=upstream.headers.get("Content-Type", "image/png"))
+        except Exception as exc:
+            log.error("Image proxy failed.", exc=exc)
+            return jsonify({"ok": False, "error": str(exc)}), 500
+
+    @app.get("/api/logs")
+    def logs():
+        return jsonify({"items": log.list()})
+
+    return app
+
+
+def default_image_size(config):
+    workflow_config = config.get("workflow", {})
+    return {
+        "width": int(workflow_config.get("default_width") or 1024),
+        "height": int(workflow_config.get("default_height") or 1536),
+    }
+
+
+def image_size_from_payload(payload, config):
+    default_size = default_image_size(config)
+    return {
+        "width": normalize_image_dimension(payload.get("image_width"), default_size["width"], "width"),
+        "height": normalize_image_dimension(payload.get("image_height"), default_size["height"], "height"),
+    }
+
+
+def normalize_image_dimension(value, fallback, name):
+    if value in (None, ""):
+        return int(fallback)
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"Image {name} must be a number.")
+    if number < 64 or number > 4096:
+        raise ValueError(f"Image {name} must be between 64 and 4096.")
+    return number

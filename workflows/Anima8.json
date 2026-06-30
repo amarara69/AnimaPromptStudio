@@ -1,0 +1,176 @@
+{
+  "11": {
+    "inputs": {
+      "text": "masterpiece, best quality, score_9, score_8, highres, 2025, newest, safe, nsfw, @hiten.  \nA highly detailed and seductive anime illustration of a pure yet lewd Japanese JK schoolgirl. She has long flowing black hair with cute bangs, large innocent sparkling hazel eyes, flushed cheeks, and an adorable embarrassed expression. Her slender youthful body features small perky breasts with visible pink nipples. She is wearing an open white sailor uniform blouse completely unbuttoned, exposing her bare chest, and a short pleated skirt pulled up to her waist with no panties, revealing her smooth shaved pussy with a hint of wetness. The girl is sitting on a classroom desk with legs spread invitingly, one hand shyly touching her exposed breast while biting her lip. Bright afternoon sunlight pours through the windows, casting soft warm highlights on her bare skin and creating glossy reflections on her intimate areas. The scene has a contrasting pure and erotic atmosphere with delicate shading, vibrant yet soft colors, and an intimate arousing mood.",
+      "clip": [
+        "22",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Prompt)"
+    }
+  },
+  "12": {
+    "inputs": {
+      "mode": "Manual",
+      "latent_type": "latent_4x8",
+      "width": 1024,
+      "height": 1536,
+      "auto_detect": false,
+      "auto_detect_source": "resolution",
+      "auto_detect_width": 1.1481983169296148,
+      "auto_detect_height": 1,
+      "auto_fit_on_change": false,
+      "auto_resize_on_change": false,
+      "auto_snap_on_change": false,
+      "smart_fit": true,
+      "use_custom_calc": false,
+      "preserve_scaling_ratio": false,
+      "selected_category": "SDXL",
+      "snap_value": 64,
+      "upscale_value": 0.8,
+      "target_resolution": 1080,
+      "target_megapixels": 2,
+      "auto_detect_presets_json": "{\"1:1 Square\":{\"width\":1024,\"height\":1024,\"isCustom\":false,\"isHidden\":false},\"3:4 Portrait\":{\"width\":768,\"height\":1024,\"isCustom\":false,\"isHidden\":false},\"4:5 Portrait\":{\"width\":915,\"height\":1144,\"isCustom\":false,\"isHidden\":false},\"5:12 Portrait\":{\"width\":640,\"height\":1536,\"isCustom\":false,\"isHidden\":false},\"7:9 Portrait\":{\"width\":896,\"height\":1152,\"isCustom\":false,\"isHidden\":false},\"9:16 Portrait\":{\"width\":768,\"height\":1344,\"isCustom\":false,\"isHidden\":false},\"13:19 Portrait\":{\"width\":832,\"height\":1216,\"isCustom\":false,\"isHidden\":false},\"3:2 Landscape\":{\"width\":1254,\"height\":836,\"isCustom\":false,\"isHidden\":false}}",
+      "rescale_mode": "resolution",
+      "rescale_value": 1.1481983169296148,
+      "batch_size": 1
+    },
+    "class_type": "ResolutionMaster",
+    "_meta": {
+      "title": "Resolution Master"
+    }
+  },
+  "13": {
+    "inputs": {
+      "samples": [
+        "24",
+        0
+      ],
+      "vae": [
+        "21",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "17": {
+    "inputs": {
+      "text": "(worst quality, low quality:1.4), (zombie, sketch, interlocked fingers, comic),\n(bad anatomy), (deformed), (disfigured), (bad proportions), (extra limbs), (cloned face), (missing legs), (missing arms), (extra legs), (extra arms), (fused fingers), (too many fingers), (long neck),\n(text, signature, watermark, username, artist name, logo, copyright name, title, date:1.4),\nlowres, bad hands, error, missing fingers, extra digit, fewer fingers, cropped, jpeg artifacts, blurry, mutation, body horror, multiple breasts, mutated hands, bad feet, fused feet, poorly drawn hands, poorly drawn face,\n3d, realistic, photorealistic, lip, nose",
+      "clip": [
+        "22",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Prompt)"
+    }
+  },
+  "20": {
+    "inputs": {
+      "filename_prefix": "ComfyUI",
+      "images": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Image"
+    }
+  },
+  "21": {
+    "inputs": {
+      "vae_name": "qwen_image_vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "22": {
+    "inputs": {
+      "clip_name": "qwen_3_06b_base.safetensors",
+      "type": "lumina2",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load CLIP"
+    }
+  },
+  "23": {
+    "inputs": {
+      "unet_name": "anima-base-v1.0.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model"
+    }
+  },
+  "24": {
+    "inputs": {
+      "seed": 888422284211094,
+      "steps": 10,
+      "cfg": 1,
+      "sampler_name": "euler_ancestral",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": [
+        "27",
+        0
+      ],
+      "positive": [
+        "11",
+        0
+      ],
+      "negative": [
+        "17",
+        0
+      ],
+      "latent_image": [
+        "12",
+        4
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler"
+    }
+  },
+  "27": {
+    "inputs": {
+      "lora_name": "anima-highres-aesthetic-boost.safetensors",
+      "strength_model": 1,
+      "model": [
+        "28",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load LoRA"
+    }
+  },
+  "28": {
+    "inputs": {
+      "lora_name": "anima-turbo-lora-v0.2.safetensors",
+      "strength_model": 0.8000000000000002,
+      "model": [
+        "23",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load LoRA"
+    }
+  }
+}

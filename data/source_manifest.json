@@ -1,0 +1,42 @@
+{
+  "source": "Comfyui-Anima-Tools",
+  "repo": "https://github.com/nregret/Comfyui-Anima-Tools.git",
+  "branch": "main",
+  "imported_at": "2026-06-30T10:48:22.028644+00:00",
+  "download_mode": "raw",
+  "data_format": "source-compatible split JSON files",
+  "source_files": {
+    "artist": "js/data.js",
+    "character": "js/character_data.js",
+    "character_official": "js/character_official_data.json",
+    "clothing": "js/clothing_data.js",
+    "scene": "js/background_data.js",
+    "action": "js/pose_data.js"
+  },
+  "selector_files": {
+    "artist_selector": "js/anima_artist_selector.js",
+    "character_selector": "js/anima_character_selector.js",
+    "clothing_selector": "js/anima_clothing_selector.js",
+    "scene_selector": "js/anima_background_selector.js",
+    "action_selector": "js/anima_pose_selector.js"
+  },
+  "output_dir": "data/anima_tools",
+  "output_files": {
+    "artist": "data/anima_tools/artist.json",
+    "character": "data/anima_tools/character.json",
+    "character_official": "data/anima_tools/character_official.json",
+    "clothing": "data/anima_tools/clothing.json",
+    "scene": "data/anima_tools/scene.json",
+    "action": "data/anima_tools/action.json"
+  },
+  "source_counts": {
+    "artist": 40600,
+    "character": 8000,
+    "character_official": 7999,
+    "clothing": 430,
+    "scene": 1087,
+    "action": 297
+  },
+  "total_source_rows": 58413,
+  "image_mode": "remote_url"
+}

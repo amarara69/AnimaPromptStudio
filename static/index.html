@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Anima Prompt Studio</title>
+    <link rel="stylesheet" href="/static/styles.css?v=20260630-17" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">A</span>
+        <div>
+          <h1>Anima Prompt Studio</h1>
+          <p id="catalogSummary">Loading catalog...</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span id="comfyStatus" class="status-pill">ComfyUI</span>
+        <button id="reloadDataBtn" class="icon-button" title="Reload tag data">Refresh</button>
+        <button id="runLogBtn" class="icon-button" title="Open run log">Run Log</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="tag-browser" aria-label="Tag browser">
+        <div class="browser-header">
+          <div class="tabs" id="groupTabs"></div>
+          <div class="filter-grid">
+            <label>
+              <span>Search</span>
+              <input id="searchInput" class="search-input" type="search" placeholder="Name, tag, copyright, trait" />
+            </label>
+            <label id="sortControl">
+              <span>Sort</span>
+              <select id="sortSelect"></select>
+            </label>
+            <button id="clearFiltersBtn" class="small-button" type="button">Clear Filters</button>
+          </div>
+        </div>
+        <div id="browserBody" class="browser-body no-facets">
+          <aside id="facetFilters" class="facet-filters" hidden></aside>
+          <div class="tag-results">
+            <div id="tagGrid" class="tag-grid"></div>
+            <div class="pager">
+              <button id="prevPageBtn" title="Previous page">Prev</button>
+              <span id="pageInfo">Page 1 / 1</span>
+              <button id="nextPageBtn" title="Next page">Next</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="generator" aria-label="Generation panel">
+        <section class="panel selected-panel">
+          <div class="panel-title">
+            <h2>Selected Tags</h2>
+            <button id="clearTagsBtn" class="small-button">Clear</button>
+          </div>
+          <div id="selectedChips" class="chips"></div>
+        </section>
+
+        <section class="panel">
+          <h2>Generation Mode</h2>
+          <div class="segmented" role="tablist">
+            <button id="selectedModeBtn" class="active" type="button">Selected Tags</button>
+            <button id="randomModeBtn" type="button">Random Tags</button>
+          </div>
+          <div class="size-grid">
+            <label><span>Width</span><input id="imageWidthInput" type="number" min="64" max="4096" step="64" value="1024" /></label>
+            <label><span>Height</span><input id="imageHeightInput" type="number" min="64" max="4096" step="64" value="1536" /></label>
+          </div>
+
+          <div id="selectedModePanel" class="mode-panel">
+            <label class="check-row">
+              <input id="useLlmInput" type="checkbox" />
+              <span>Use LLM</span>
+            </label>
+            <label>
+              <span>Raw prefix</span>
+              <textarea id="rawPrefixInput" rows="3"></textarea>
+            </label>
+            <label>
+              <span>Extra direction</span>
+              <textarea id="extraDirectionInput" rows="3" placeholder="sunny morning, warm atmosphere"></textarea>
+            </label>
+            <label>
+              <span>Final prompt</span>
+              <textarea id="finalPromptInput" rows="8"></textarea>
+            </label>
+            <div class="switch-row">
+              <label class="check-row">
+                <input id="submitComfyInput" type="checkbox" />
+                <span>Submit to ComfyUI</span>
+              </label>
+            </div>
+            <div class="button-row">
+              <button id="generateBtn" class="primary-button">Generate</button>
+              <button id="copyPromptBtn">Copy Prompt</button>
+              <button id="resetPrefixBtn">Reset Prefix</button>
+            </div>
+            <div id="generationStatus" class="generation-status hidden" role="status"></div>
+          </div>
+
+          <div id="randomModePanel" class="mode-panel hidden">
+            <div class="random-grid">
+              <label><span>Batch count</span><input id="batchCountInput" type="number" min="1" value="2" /></label>
+              <label><span>Artist</span><input data-random-count="artist" type="number" min="0" value="1" /></label>
+              <label><span>Character</span><input data-random-count="character" type="number" min="0" value="1" /></label>
+              <label><span>Clothing</span><input data-random-count="clothing" type="number" min="0" value="1" /></label>
+              <label><span>Scene</span><input data-random-count="scene" type="number" min="0" value="1" /></label>
+              <label><span>Action</span><input data-random-count="action" type="number" min="0" value="1" /></label>
+              <label><span>Style</span><input data-random-count="style" type="number" min="0" value="0" /></label>
+              <label><span>Lighting</span><input data-random-count="lighting" type="number" min="0" value="0" /></label>
+              <label><span>Composition</span><input data-random-count="composition" type="number" min="0" value="0" /></label>
+            </div>
+            <label class="check-row">
+              <input id="randomUseLlmInput" type="checkbox" />
+              <span>Use LLM</span>
+            </label>
+            <label>
+              <span>Random extra direction</span>
+              <textarea id="randomExtraInput" rows="3"></textarea>
+            </label>
+            <div class="fixed-header">
+              <span>Fixed tags</span>
+              <div>
+                <button id="selectAllFixedBtn" class="small-button">Select all</button>
+                <button id="clearFixedBtn" class="small-button">Clear fixed</button>
+              </div>
+            </div>
+            <div id="fixedTagsList" class="fixed-list"></div>
+            <p id="randomFilterHint" class="helper-text">Random uses the filters selected in the tag browser.</p>
+            <label class="check-row">
+              <input id="randomSubmitComfyInput" type="checkbox" />
+              <span>Submit to ComfyUI</span>
+            </label>
+            <button id="runRandomBtn" class="primary-button">Run Random</button>
+            <div id="randomStatus" class="generation-status hidden" role="status"></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Generated Images</h2>
+          <div id="resultsArea" class="results"></div>
+        </section>
+      </aside>
+    </main>
+
+    <dialog id="logDialog" class="log-dialog">
+      <div class="dialog-header">
+        <h2>Run Log</h2>
+        <button id="closeLogBtn" class="icon-button">Close</button>
+      </div>
+      <div id="logItems" class="log-items"></div>
+    </dialog>
+
+    <script src="/static/app.js?v=20260630-17"></script>
+  </body>
+</html>
