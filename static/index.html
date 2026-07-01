@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Anima Prompt Studio</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20260630-17" />
+    <link rel="stylesheet" href="/static/styles.css?v=20260630-20" />
   </head>
   <body>
     <header class="topbar">
@@ -17,12 +17,30 @@
       </div>
       <div class="top-actions">
         <span id="comfyStatus" class="status-pill">ComfyUI</span>
+        <button id="galleryBtn" class="icon-button" title="Open generated gallery">Gallery</button>
         <button id="reloadDataBtn" class="icon-button" title="Reload tag data">Refresh</button>
         <button id="runLogBtn" class="icon-button" title="Open run log">Run Log</button>
       </div>
     </header>
 
-    <main class="workspace">
+    <main id="workspace" class="workspace">
+      <section id="galleryPage" class="gallery-page hidden" aria-label="Generated image gallery">
+        <div class="gallery-toolbar">
+          <div>
+            <h2>Generated Gallery</h2>
+            <p id="gallerySummary">Loading generated images...</p>
+          </div>
+          <div class="gallery-actions">
+            <label>
+              <span>Search</span>
+              <input id="gallerySearchInput" class="search-input" type="search" placeholder="Prompt, tag, run name" />
+            </label>
+            <button id="refreshGalleryBtn" class="small-button" type="button">Refresh</button>
+          </div>
+        </div>
+        <div id="galleryGrid" class="gallery-grid"></div>
+      </section>
+
       <section class="tag-browser" aria-label="Tag browser">
         <div class="browser-header">
           <div class="tabs" id="groupTabs"></div>
@@ -155,6 +173,6 @@
       <div id="logItems" class="log-items"></div>
     </dialog>
 
-    <script src="/static/app.js?v=20260630-17"></script>
+    <script src="/static/app.js?v=20260630-20"></script>
   </body>
 </html>

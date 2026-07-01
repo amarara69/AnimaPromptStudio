@@ -21,11 +21,20 @@ const state = {
   defaultPrefix: "masterpiece, best quality, score_9, score_8, highres, 2025, newest, safe,",
   imageSize: { width: 1024, height: 1536 },
   finalEdited: false,
+  galleryLoaded: false,
+  galleryQuery: "",
 };
 
 const els = {
+  workspace: document.querySelector("#workspace"),
   catalogSummary: document.querySelector("#catalogSummary"),
   comfyStatus: document.querySelector("#comfyStatus"),
+  galleryBtn: document.querySelector("#galleryBtn"),
+  galleryPage: document.querySelector("#galleryPage"),
+  gallerySummary: document.querySelector("#gallerySummary"),
+  gallerySearchInput: document.querySelector("#gallerySearchInput"),
+  refreshGalleryBtn: document.querySelector("#refreshGalleryBtn"),
+  galleryGrid: document.querySelector("#galleryGrid"),
   groupTabs: document.querySelector("#groupTabs"),
   browserBody: document.querySelector("#browserBody"),
   searchInput: document.querySelector("#searchInput"),
@@ -82,6 +91,64 @@ async function api(path, options = {}) {
     throw new Error(data.error || response.statusText);
   }
   return data;
+}
+
+async function streamApi(path, options = {}, onEvent) {
+  const response = await fetch(path, {
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/x-ndjson",
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    let message = text || response.statusText;
+    try {
+      const data = JSON.parse(text);
+      message = data.error || response.statusText;
+    } catch (_) {
+      message = text || response.statusText;
+    }
+    throw new Error(message);
+  }
+
+  if (!response.body) {
+    throw new Error("Streaming responses are not supported by this browser.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() || "";
+
+    for (const line of lines) {
+      const event = parseStreamLine(line);
+      if (event) onEvent(event);
+    }
+
+    if (done) break;
+  }
+
+  const event = parseStreamLine(buffer);
+  if (event) onEvent(event);
+}
+
+function parseStreamLine(line) {
+  const trimmed = String(line || "").trim();
+  if (!trimmed) return null;
+  const event = JSON.parse(trimmed);
+  if (event.type === "error" || event.ok === false) {
+    throw new Error(event.error || "Random batch failed.");
+  }
+  return event;
 }
 
 function buildPrompt() {
@@ -662,6 +729,120 @@ function appendResult(result, title = "Generated") {
   els.resultsArea.prepend(card);
 }
 
+function setGalleryMode(active) {
+  document.body.classList.toggle("gallery-active", active);
+  els.workspace.classList.toggle("gallery-mode", active);
+  els.galleryPage.classList.toggle("hidden", !active);
+  els.galleryBtn.textContent = active ? "Studio" : "Gallery";
+  els.galleryBtn.title = active ? "Back to prompt studio" : "Open generated gallery";
+  window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  if (active && !state.galleryLoaded) {
+    loadGallery();
+  }
+}
+
+async function loadGallery() {
+  els.galleryGrid.innerHTML = '<div class="grid-loading">Loading generated images...</div>';
+  const params = new URLSearchParams({ limit: 200 });
+  if (state.galleryQuery.trim()) {
+    params.set("q", state.galleryQuery.trim());
+  }
+  try {
+    const data = await api(`/api/generated?${params.toString()}`);
+    state.galleryLoaded = true;
+    renderGallery(data.items || []);
+    const shown = (data.items || []).length;
+    els.gallerySummary.textContent = `${shown} of ${data.total || 0} runs from ${data.dir || "data/generated"}`;
+  } catch (error) {
+    els.gallerySummary.textContent = error.message;
+    els.galleryGrid.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function renderGallery(items) {
+  els.galleryGrid.innerHTML = "";
+  if (!items.length) {
+    els.galleryGrid.innerHTML = '<p class="error-text">No generated images found.</p>';
+    return;
+  }
+  for (const run of items) {
+    els.galleryGrid.append(renderGalleryCard(run));
+  }
+}
+
+function renderGalleryCard(run) {
+  const card = document.createElement("article");
+  card.className = "gallery-card";
+
+  const images = document.createElement("div");
+  images.className = `gallery-images ${run.images?.length > 1 ? "multi" : ""}`;
+  if (run.images?.length) {
+    for (const image of run.images) {
+      const link = document.createElement("a");
+      link.href = generatedAssetUrl(image.asset_path);
+      link.target = "_blank";
+      link.title = image.filename || "Open image";
+      const img = document.createElement("img");
+      img.src = link.href;
+      img.alt = image.filename || "Generated image";
+      img.loading = "lazy";
+      link.append(img);
+      images.append(link);
+    }
+  } else {
+    images.innerHTML = '<div class="gallery-empty-image">No image</div>';
+  }
+
+  const imageSize = run.image_size || {};
+  const prompt = run.final_prompt || "";
+  const selectedTags = splitSelectedTags(run.selected_tags);
+  const body = document.createElement("div");
+  body.className = "gallery-body";
+  body.innerHTML = `
+    <div class="gallery-card-heading">
+      <h3>${escapeHtml(run.label || run.name || "Generated")}</h3>
+      <span>${escapeHtml(run.mode || "run")}</span>
+    </div>
+    <div class="gallery-meta-line">
+      <span>${escapeHtml(formatDateTime(run.created_at))}</span>
+      <span>${escapeHtml(imageSizeLabel(imageSize))}</span>
+      <span>${Number(run.images?.length || 0)} image(s)</span>
+    </div>
+    <p class="gallery-prompt">${escapeHtml(prompt || "No prompt saved")}</p>
+    <div class="gallery-tag-list">${selectedTags.map(tag => `<span>${escapeHtml(tag)}</span>`).join("")}</div>
+    <details class="gallery-details">
+      <summary>Metadata</summary>
+      <pre>${escapeHtml(JSON.stringify(run.metadata || {}, null, 2))}</pre>
+    </details>
+  `;
+  card.append(images, body);
+  return card;
+}
+
+function generatedAssetUrl(assetPath) {
+  return `/generated-assets/${String(assetPath || "").split("/").map(part => encodeURIComponent(part)).join("/")}`;
+}
+
+function formatDateTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString();
+}
+
+function imageSizeLabel(size) {
+  if (!size?.width || !size?.height) return "size unknown";
+  return `${size.width} x ${size.height}`;
+}
+
+function splitSelectedTags(selectedTags) {
+  if (!Array.isArray(selectedTags)) return [];
+  return selectedTags
+    .flatMap(value => String(value || "").split(","))
+    .map(value => value.trim())
+    .filter(Boolean);
+}
+
 async function runGenerate() {
   const selectedTags = [...state.selected.values()];
   const useLlm = els.useLlmInput.checked;
@@ -705,6 +886,7 @@ async function runGenerate() {
     state.finalEdited = true;
     updatePromptFromState();
     appendResult(result, "Selected Tags");
+    if (state.galleryLoaded) loadGallery();
     setBusy("generate", false, result.comfyui?.submitted ? "Generation finished." : "Workflow written. ComfyUI submit is off.", "done");
   } catch (error) {
     appendResult({ error: error.message, selected_tags: [], final_prompt: error.message }, "Generation Failed");
@@ -717,14 +899,10 @@ async function runGenerate() {
 }
 
 async function runRandom() {
-  setBusy(
-    "random",
-    true,
-    els.randomUseLlmInput.checked ? "Generating prompts..." : (els.randomSubmitComfyInput.checked ? "Running random batch with ComfyUI..." : "Building random prompts...")
-  );
   try {
+    const total = Math.max(Number(els.batchCountInput.value || 1), 1);
     const payload = {
-      count: Number(els.batchCountInput.value || 1),
+      count: total,
       fixed_tags: [...state.fixed].map(id => state.selected.get(id)).filter(Boolean),
       random_filters: randomFiltersPayload(),
       random_queries: randomQueriesPayload(),
@@ -737,11 +915,22 @@ async function runRandom() {
     document.querySelectorAll("[data-random-count]").forEach(input => {
       payload[`${input.dataset.randomCount}_count`] = Number(input.value || 0);
     });
-    const result = await api("/api/random-batch", { method: "POST", body: JSON.stringify(payload) });
-    for (const item of result.results.reverse()) {
-      appendResult(item, `Random Batch ${item.index}`);
-    }
-    setBusy("random", false, `Random batch finished: ${result.results.length} result(s).`, "done");
+
+    let received = 0;
+    setBusy("random", true, `Generating... (1/${total})`);
+    await streamApi(
+      "/api/random-batch-stream",
+      { method: "POST", body: JSON.stringify(payload) },
+      event => {
+        if (event.type !== "result") return;
+        received += 1;
+        appendResult(event.result, `Random Batch ${event.result.index || received}`);
+        setBusy("random", true, `Generating... (${Math.max(received, 1)}/${total})`);
+      },
+    );
+
+    if (state.galleryLoaded) loadGallery();
+    setBusy("random", false, `Random batch finished: ${received} result(s).`, "done");
   } catch (error) {
     appendResult({ error: error.message, final_prompt: error.message }, "Random Failed");
     setBusy("random", false, error.message, "error");
@@ -836,6 +1025,15 @@ els.clearFiltersBtn.addEventListener("click", () => {
   updateRandomFilterHint();
   loadFacets();
   loadTags();
+});
+els.galleryBtn.addEventListener("click", () => {
+  setGalleryMode(!els.workspace.classList.contains("gallery-mode"));
+});
+els.refreshGalleryBtn.addEventListener("click", loadGallery);
+els.gallerySearchInput.addEventListener("input", event => {
+  state.galleryQuery = event.target.value;
+  window.clearTimeout(els.gallerySearchInput._timer);
+  els.gallerySearchInput._timer = window.setTimeout(loadGallery, 180);
 });
 els.prevPageBtn.addEventListener("click", () => {
   if (state.page <= 1) return;

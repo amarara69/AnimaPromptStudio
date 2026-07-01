@@ -9,10 +9,38 @@ import requests
 from .config import project_path
 
 
+IMAGE_EXTENSIONS = {".apng", ".avif", ".gif", ".jpeg", ".jpg", ".png", ".webp"}
+
+
 class GeneratedAssetStore:
     def __init__(self, config, log):
         self.config = config
         self.log = log
+
+    def root_dir(self):
+        return project_path(self.config.get("data", {}).get("generated_dir", "data/generated"))
+
+    def list_runs(self, *, limit=100, query=""):
+        output_dir = self.root_dir()
+        if not output_dir.exists():
+            return {"items": [], "total": 0, "dir": relative_to_project(output_dir)}
+
+        query = str(query or "").strip().lower()
+        runs = []
+        for run_dir in sorted((path for path in output_dir.iterdir() if path.is_dir()), key=dir_sort_time, reverse=True):
+            run = self._run_payload(run_dir, output_dir)
+            if not run:
+                continue
+            if query and query not in searchable_run_text(run):
+                continue
+            runs.append(run)
+
+        limit = max(1, min(int(limit or 100), 500))
+        return {
+            "items": runs[:limit],
+            "total": len(runs),
+            "dir": relative_to_project(output_dir),
+        }
 
     def save_run(self, *, final_prompt, mode, selected_tags, workflow_path, comfy_payload, label="selected", tags=None, image_size=None):
         run_dir = self._create_run_dir(label, comfy_payload.get("prompt_id"))
@@ -103,6 +131,78 @@ class GeneratedAssetStore:
         run_dir.mkdir(parents=True)
         return run_dir
 
+    def _run_payload(self, run_dir, output_dir):
+        metadata = read_json(run_dir / "metadata.json")
+        prompt_path = run_dir / "prompt.txt"
+        prompt = str(metadata.get("final_prompt") or "")
+        if not prompt and prompt_path.exists():
+            prompt = prompt_path.read_text(encoding="utf-8")
+
+        images = self._run_images(run_dir, output_dir, metadata)
+        created_at = metadata.get("created_at") or datetime.fromtimestamp(dir_sort_time(run_dir)).isoformat(timespec="seconds")
+        selected_tags = metadata.get("selected_tags") or []
+        lightweight_metadata = {
+            "created_at": created_at,
+            "label": metadata.get("label") or run_dir.name,
+            "mode": metadata.get("mode") or "",
+            "final_prompt": prompt,
+            "selected_tags": selected_tags,
+            "image_size": metadata.get("image_size") or {},
+            "workflow_path": metadata.get("workflow_path") or "",
+            "comfyui": metadata.get("comfyui") or {},
+            "saved_images": metadata.get("saved_images") or [],
+            "errors": metadata.get("errors") or [],
+            "tags": compact_tags(metadata.get("tags") or []),
+        }
+        return {
+            "name": run_dir.name,
+            "dir": relative_to_project(run_dir),
+            "created_at": created_at,
+            "label": lightweight_metadata["label"],
+            "mode": lightweight_metadata["mode"],
+            "final_prompt": prompt,
+            "selected_tags": selected_tags,
+            "image_size": lightweight_metadata["image_size"],
+            "prompt_path": relative_to_project(prompt_path) if prompt_path.exists() else "",
+            "metadata_path": relative_to_project(run_dir / "metadata.json") if (run_dir / "metadata.json").exists() else "",
+            "images": images,
+            "errors": lightweight_metadata["errors"],
+            "metadata": lightweight_metadata,
+        }
+
+    def _run_images(self, run_dir, output_dir, metadata):
+        images = []
+        seen = set()
+        for item in metadata.get("saved_images") or []:
+            asset_path = asset_relative_path(item.get("path"), output_dir)
+            if not asset_path:
+                continue
+            image_path = output_dir / asset_path
+            if image_path.exists():
+                seen.add(str(image_path.resolve()))
+                images.append({
+                    "path": item.get("path"),
+                    "asset_path": asset_path,
+                    "filename": item.get("filename") or image_path.name,
+                    "bytes": item.get("bytes") or image_path.stat().st_size,
+                    "content_type": item.get("content_type") or mimetypes.guess_type(image_path.name)[0] or "",
+                    "source": item.get("source") or {},
+                })
+
+        for image_path in sorted((path for path in run_dir.iterdir() if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS), key=lambda path: path.name):
+            resolved = str(image_path.resolve())
+            if resolved in seen:
+                continue
+            images.append({
+                "path": relative_to_project(image_path),
+                "asset_path": str(image_path.resolve().relative_to(output_dir.resolve())).replace("\\", "/"),
+                "filename": image_path.name,
+                "bytes": image_path.stat().st_size,
+                "content_type": mimetypes.guess_type(image_path.name)[0] or "",
+                "source": {},
+            })
+        return images
+
 
 def safe_filename(value):
     value = Path(str(value or "")).name
@@ -115,3 +215,56 @@ def relative_to_project(path):
         return str(Path(path).resolve().relative_to(project_path("."))).replace("\\", "/")
     except ValueError:
         return str(path)
+
+
+def read_json(path):
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def dir_sort_time(path):
+    metadata_path = path / "metadata.json"
+    if metadata_path.exists():
+        return metadata_path.stat().st_mtime
+    return path.stat().st_mtime
+
+
+def asset_relative_path(path_value, output_dir):
+    if not path_value:
+        return ""
+    try:
+        path = project_path(path_value)
+        return str(path.resolve().relative_to(output_dir.resolve())).replace("\\", "/")
+    except ValueError:
+        return ""
+
+
+def compact_tags(tags):
+    compact = []
+    for tag in tags:
+        if not isinstance(tag, dict):
+            continue
+        compact.append({
+            "id": tag.get("id", ""),
+            "type": tag.get("type", ""),
+            "name": tag.get("name", ""),
+            "raw": tag.get("raw", ""),
+            "source": tag.get("source", ""),
+            "source_group": tag.get("source_group", ""),
+        })
+    return compact
+
+
+def searchable_run_text(run):
+    parts = [
+        run.get("name", ""),
+        run.get("label", ""),
+        run.get("mode", ""),
+        run.get("final_prompt", ""),
+        " ".join(run.get("selected_tags") or []),
+    ]
+    return "\n".join(str(part) for part in parts).lower()

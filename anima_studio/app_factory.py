@@ -1,4 +1,6 @@
-from flask import Flask, jsonify, request, send_from_directory, Response
+import json
+
+from flask import Flask, jsonify, request, send_from_directory, Response, stream_with_context
 import requests
 
 from .comfyui import ComfyUIClient
@@ -18,6 +20,57 @@ def create_app(config):
     comfyui = ComfyUIClient(config, log)
     generated_assets = GeneratedAssetStore(config, log)
     llm = LLMClient(config, log)
+
+    def build_random_result(payload, counts, fixed_tags, random_filters, random_queries, image_size, index):
+        selected = tags.random_tags(
+            counts,
+            fixed_tags=fixed_tags,
+            filters_by_group=random_filters,
+            queries_by_group=random_queries,
+        )
+        prompt_payload = {
+            "tags": selected,
+            "extra_direction": payload.get("extra_direction", ""),
+            "use_llm": payload.get("use_llm", False),
+            "raw_prefix": payload.get("raw_prefix", config["raw_prompt"]["default_prefix"]),
+            "submit_to_comfyui": payload.get("submit_to_comfyui", False),
+        }
+        if prompt_payload["use_llm"]:
+            final_prompt = llm.generate(selected, prompt_payload["extra_direction"])
+            mode = "llm"
+        else:
+            final_prompt = build_raw_prompt(
+                prompt_payload["raw_prefix"],
+                selected,
+                prompt_payload["extra_direction"],
+            )
+            mode = "raw"
+        workflow, workflow_path = workflow_service.write_prompt(final_prompt, image_size=image_size)
+        comfy_payload = {"submitted": False, "prompt_id": None, "images": []}
+        if prompt_payload["submit_to_comfyui"]:
+            comfy_payload = comfyui.generate(workflow)
+        saved_payload = generated_assets.save_run(
+            final_prompt=final_prompt,
+            mode=mode,
+            selected_tags=tag_values(selected),
+            tags=selected,
+            workflow_path=workflow_path,
+            comfy_payload=comfy_payload,
+            image_size=image_size,
+            label=f"random-{index + 1:02d}",
+        )
+        return {
+            "ok": True,
+            "index": index + 1,
+            "mode": mode,
+            "selected_tags": tag_values(selected),
+            "tags": selected,
+            "final_prompt": final_prompt,
+            "workflow_path": workflow_path,
+            "image_size": image_size,
+            "comfyui": comfy_payload,
+            "saved": saved_payload,
+        }
 
     @app.get("/")
     def index():
@@ -163,59 +216,65 @@ def create_app(config):
             image_size = image_size_from_payload(payload, config)
             results = []
             for index in range(count):
-                selected = tags.random_tags(
+                results.append(build_random_result(
+                    payload,
                     counts,
-                    fixed_tags=fixed_tags,
-                    filters_by_group=random_filters,
-                    queries_by_group=random_queries,
-                )
-                prompt_payload = {
-                    "tags": selected,
-                    "extra_direction": payload.get("extra_direction", ""),
-                    "use_llm": payload.get("use_llm", False),
-                    "raw_prefix": payload.get("raw_prefix", config["raw_prompt"]["default_prefix"]),
-                    "submit_to_comfyui": payload.get("submit_to_comfyui", False),
-                }
-                if prompt_payload["use_llm"]:
-                    final_prompt = llm.generate(selected, prompt_payload["extra_direction"])
-                    mode = "llm"
-                else:
-                    final_prompt = build_raw_prompt(
-                        prompt_payload["raw_prefix"],
-                        selected,
-                        prompt_payload["extra_direction"],
-                    )
-                    mode = "raw"
-                workflow, workflow_path = workflow_service.write_prompt(final_prompt, image_size=image_size)
-                comfy_payload = {"submitted": False, "prompt_id": None, "images": []}
-                if prompt_payload["submit_to_comfyui"]:
-                    comfy_payload = comfyui.generate(workflow)
-                saved_payload = generated_assets.save_run(
-                    final_prompt=final_prompt,
-                    mode=mode,
-                    selected_tags=tag_values(selected),
-                    tags=selected,
-                    workflow_path=workflow_path,
-                    comfy_payload=comfy_payload,
-                    image_size=image_size,
-                    label=f"random-{index + 1:02d}",
-                )
-                results.append({
-                    "ok": True,
-                    "index": index + 1,
-                    "mode": mode,
-                    "selected_tags": tag_values(selected),
-                    "tags": selected,
-                    "final_prompt": final_prompt,
-                    "workflow_path": workflow_path,
-                    "image_size": image_size,
-                    "comfyui": comfy_payload,
-                    "saved": saved_payload,
-                })
+                    fixed_tags,
+                    random_filters,
+                    random_queries,
+                    image_size,
+                    index,
+                ))
             return jsonify({"ok": True, "results": results})
         except Exception as exc:
             log.error("Random batch failed.", exc=exc)
             return jsonify({"ok": False, "error": str(exc)}), 500
+
+    @app.post("/api/random-batch-stream")
+    def random_batch_stream():
+        payload = request.get_json(force=True)
+        count = max(int(payload.get("count", 1)), 1)
+        counts = {
+            "artist": payload.get("artist_count", 0),
+            "character": payload.get("character_count", 0),
+            "clothing": payload.get("clothing_count", 0),
+            "scene": payload.get("scene_count", 0),
+            "action": payload.get("action_count", 0),
+            "style": payload.get("style_count", 0),
+            "lighting": payload.get("lighting_count", 0),
+            "composition": payload.get("composition_count", 0),
+        }
+        fixed_tags = payload.get("fixed_tags", [])
+        random_filters = payload.get("random_filters") or {}
+        random_queries = payload.get("random_queries") or {}
+        image_size = image_size_from_payload(payload, config)
+
+        @stream_with_context
+        def stream_results():
+            for index in range(count):
+                try:
+                    result = build_random_result(
+                        payload,
+                        counts,
+                        fixed_tags,
+                        random_filters,
+                        random_queries,
+                        image_size,
+                        index,
+                    )
+                    yield json.dumps({"type": "result", "result": result}, ensure_ascii=False) + "\n"
+                except Exception as exc:
+                    log.error("Random batch item failed.", exc=exc)
+                    yield json.dumps({
+                        "type": "error",
+                        "ok": False,
+                        "index": index + 1,
+                        "error": str(exc),
+                    }, ensure_ascii=False) + "\n"
+                    return
+            yield json.dumps({"type": "done", "ok": True, "count": count}, ensure_ascii=False) + "\n"
+
+        return Response(stream_results(), mimetype="application/x-ndjson")
 
     @app.get("/api/comfy-image")
     def comfy_image():
@@ -232,6 +291,24 @@ def create_app(config):
         except Exception as exc:
             log.error("Image proxy failed.", exc=exc)
             return jsonify({"ok": False, "error": str(exc)}), 500
+
+    @app.get("/api/generated")
+    def generated_runs():
+        try:
+            return jsonify({
+                "ok": True,
+                **generated_assets.list_runs(
+                    limit=request.args.get("limit", 100),
+                    query=request.args.get("q", ""),
+                ),
+            })
+        except Exception as exc:
+            log.error("Generated gallery scan failed.", exc=exc)
+            return jsonify({"ok": False, "error": str(exc)}), 500
+
+    @app.get("/generated-assets/<path:asset_path>")
+    def generated_asset(asset_path):
+        return send_from_directory(generated_assets.root_dir(), asset_path)
 
     @app.get("/api/logs")
     def logs():
