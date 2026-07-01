@@ -21,6 +21,7 @@ class TagRepository:
         self.log = log
         self.sources = {}
         self.tags = []
+        self.image_urls = set()
         self.reload()
 
     def reload(self):
@@ -28,6 +29,7 @@ class TagRepository:
         if not data_dir.exists():
             self.sources = {}
             self.tags = []
+            self.image_urls = set()
             self.log.info("Anima-Tools data directory not found. Run scripts/import_anima_tools.py.", path=str(data_dir))
             return
 
@@ -42,6 +44,7 @@ class TagRepository:
 
         self.sources = sources
         self.tags = adapt_split_sources(sources)
+        self.image_urls = {tag.get("image") for tag in self.tags if tag.get("image")}
         self.log.info("Loaded Anima-Tools catalog.", count=len(self.tags), path=str(data_dir))
 
     def catalog(self):
@@ -92,6 +95,12 @@ class TagRepository:
     def by_ids(self, ids):
         lookup = {tag.get("id"): tag for tag in self.tags}
         return [lookup[tag_id] for tag_id in ids if tag_id in lookup]
+
+    def has_image_url(self, url):
+        url = str(url or "").strip()
+        if not url:
+            return False
+        return url in self.image_urls
 
     def random_tags(self, counts, fixed_tags=None, filters_by_group=None, queries_by_group=None):
         fixed_tags = fixed_tags or []

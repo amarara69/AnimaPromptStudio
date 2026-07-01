@@ -37,6 +37,10 @@ DEFAULT_CONFIG = {
         "tag_file": "data/tags.json",
         "manifest_file": "data/source_manifest.json",
         "generated_dir": "data/generated",
+        "image_cache_dir": "data/image_cache",
+    },
+    "image_cache": {
+        "timeout_seconds": 45,
     },
     "raw_prompt": {
         "default_prefix": "masterpiece, best quality, score_9, score_8, highres, 2025, newest, safe,"

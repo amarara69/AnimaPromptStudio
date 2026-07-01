@@ -41,7 +41,7 @@ It writes:
 - `data/tags.json` as a small compatibility index for the split files.
 - `data/source_manifest.json`
 
-Preview images use remote URLs directly. Artist previews follow the Anima-Tools selector asset URL rule, and clothing, scene, and action previews use the `preview` URL stored in the source data.
+Preview image source data keeps remote URLs. The browser does not load those remote URLs directly: `/api/tags` rewrites each image to `/api/cached-image/...`, and the backend downloads the image into `data/image_cache` on the first request. Later requests are served from the local backend cache. Artist previews follow the Anima-Tools selector asset URL rule, and clothing, scene, and action previews use the `preview` URL stored in the source data.
 
 Useful import options:
 

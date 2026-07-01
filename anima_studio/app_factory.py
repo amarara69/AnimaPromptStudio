@@ -5,6 +5,7 @@ import requests
 
 from .comfyui import ComfyUIClient
 from .generated_assets import GeneratedAssetStore
+from .image_cache import ImageCache
 from .llm import LLMClient
 from .prompting import build_raw_prompt, tag_values
 from .run_log import RunLog
@@ -19,6 +20,7 @@ def create_app(config):
     workflow_service = WorkflowService(config, log)
     comfyui = ComfyUIClient(config, log)
     generated_assets = GeneratedAssetStore(config, log)
+    image_cache = ImageCache(config, log)
     llm = LLMClient(config, log)
 
     def build_random_result(payload, counts, fixed_tags, random_filters, random_queries, image_size, index):
@@ -91,7 +93,7 @@ def create_app(config):
 
     @app.get("/api/tags")
     def query_tags():
-        return jsonify(tags.query(
+        payload = tags.query(
             group=request.args.get("group", "all"),
             q=request.args.get("q", ""),
             page=request.args.get("page", 1),
@@ -102,7 +104,9 @@ def create_app(config):
             filters=request.args.getlist("filter"),
             seed=request.args.get("seed"),
             liked_ids=request.args.getlist("liked"),
-        ))
+        )
+        payload["items"] = [image_cache.tag_payload(tag) for tag in payload.get("items", [])]
+        return jsonify(payload)
 
     @app.get("/api/facets")
     def query_facets():
@@ -290,6 +294,17 @@ def create_app(config):
             return Response(upstream.content, content_type=upstream.headers.get("Content-Type", "image/png"))
         except Exception as exc:
             log.error("Image proxy failed.", exc=exc)
+            return jsonify({"ok": False, "error": str(exc)}), 500
+
+    @app.get("/api/cached-image/<digest>")
+    def cached_image(digest):
+        url = request.args.get("url", "")
+        try:
+            if not tags.has_image_url(url):
+                return jsonify({"ok": False, "error": "Image URL is not in the loaded tag catalog."}), 403
+            return image_cache.send(digest, url)
+        except Exception as exc:
+            log.error("Cached image request failed.", exc=exc, url=url)
             return jsonify({"ok": False, "error": str(exc)}), 500
 
     @app.get("/api/generated")
