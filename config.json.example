@@ -18,15 +18,28 @@
   "workflow": {
     "source": "workflows/Anima8.json",
     "output": "workflows/Anima8.generated.json",
-    "prompt_node_id": "11",
-    "prompt_input_name": "text",
-    "seed_node_id": "24",
-    "seed_input_name": "seed",
-    "size_node_id": "12",
-    "width_input_name": "width",
-    "height_input_name": "height",
-    "default_width": 1024,
-    "default_height": 1536
+    "input_bindings": {
+      "prompt": "11.inputs.text",
+      "seed": "24.inputs.seed",
+      "width": "12.inputs.width",
+      "height": "12.inputs.height",
+      "steps": "24.inputs.steps",
+      "cfg": "24.inputs.cfg"
+    },
+    "defaults": {
+      "width": 1024,
+      "height": 1536,
+      "steps": 10,
+      "cfg": 1
+    },
+    "input_binding_descriptions": {
+      "prompt": "Final positive prompt text written into the workflow.",
+      "seed": "Random seed generated for each run. Set this binding to an empty string to leave the workflow seed unchanged.",
+      "width": "Image width from the UI.",
+      "height": "Image height from the UI.",
+      "steps": "Sampler step count from the UI.",
+      "cfg": "Classifier-free guidance scale from the UI."
+    }
   },
   "data": {
     "tag_dir": "data/anima_tools",

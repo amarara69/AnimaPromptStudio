@@ -22,15 +22,28 @@ DEFAULT_CONFIG = {
     "workflow": {
         "source": "workflows/Anima8.json",
         "output": "workflows/Anima8.generated.json",
-        "prompt_node_id": "11",
-        "prompt_input_name": "text",
-        "seed_node_id": "24",
-        "seed_input_name": "seed",
-        "size_node_id": "12",
-        "width_input_name": "width",
-        "height_input_name": "height",
-        "default_width": 1024,
-        "default_height": 1536,
+        "input_bindings": {
+            "prompt": "11.inputs.text",
+            "seed": "24.inputs.seed",
+            "width": "12.inputs.width",
+            "height": "12.inputs.height",
+            "steps": "24.inputs.steps",
+            "cfg": "24.inputs.cfg",
+        },
+        "defaults": {
+            "width": 1024,
+            "height": 1536,
+            "steps": 10,
+            "cfg": 1,
+        },
+        "input_binding_descriptions": {
+            "prompt": "Final positive prompt text written into the workflow.",
+            "seed": "Random seed generated for each run. Set this binding to an empty string to leave the workflow seed unchanged.",
+            "width": "Image width from the UI.",
+            "height": "Image height from the UI.",
+            "steps": "Sampler step count from the UI.",
+            "cfg": "Classifier-free guidance scale from the UI.",
+        },
     },
     "data": {
         "tag_dir": "data/anima_tools",
@@ -71,4 +84,50 @@ def load_config(path=None):
         return deepcopy(DEFAULT_CONFIG)
     with config_path.open("r", encoding="utf-8") as handle:
         loaded = json.load(handle)
-    return deep_merge(DEFAULT_CONFIG, loaded)
+    return normalize_config(deep_merge(DEFAULT_CONFIG, loaded), loaded)
+
+
+def normalize_config(config, loaded):
+    workflow = config.setdefault("workflow", {})
+    loaded_workflow = loaded.get("workflow", {}) if isinstance(loaded, dict) else {}
+    input_bindings = workflow.setdefault("input_bindings", {})
+    explicit_bindings = loaded_workflow.get("input_bindings") or {}
+
+    legacy_bindings = legacy_workflow_bindings(loaded_workflow)
+    for key, binding in legacy_bindings.items():
+        if key not in explicit_bindings:
+            input_bindings[key] = binding
+
+    defaults = workflow.setdefault("defaults", {})
+    for new_key, old_key in (("width", "default_width"), ("height", "default_height")):
+        if old_key in loaded_workflow and new_key not in (loaded_workflow.get("defaults") or {}):
+            defaults[new_key] = loaded_workflow[old_key]
+    return config
+
+
+def legacy_workflow_bindings(workflow):
+    bindings = {}
+    if workflow.get("prompt_node_id"):
+        bindings["prompt"] = workflow_binding(
+            workflow.get("prompt_node_id"),
+            workflow.get("prompt_input_name", "text"),
+        )
+    if "seed_node_id" in workflow:
+        bindings["seed"] = workflow_binding(
+            workflow.get("seed_node_id"),
+            workflow.get("seed_input_name", "seed"),
+        ) if workflow.get("seed_node_id") else ""
+    if workflow.get("size_node_id"):
+        bindings["width"] = workflow_binding(
+            workflow.get("size_node_id"),
+            workflow.get("width_input_name", "width"),
+        )
+        bindings["height"] = workflow_binding(
+            workflow.get("size_node_id"),
+            workflow.get("height_input_name", "height"),
+        )
+    return bindings
+
+
+def workflow_binding(node_id, input_name):
+    return f"{node_id}.inputs.{input_name}"

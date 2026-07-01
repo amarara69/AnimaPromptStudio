@@ -20,6 +20,7 @@ const state = {
   liked: new Set(JSON.parse(localStorage.getItem("animaLikedTags") || "[]")),
   defaultPrefix: "masterpiece, best quality, score_9, score_8, highres, 2025, newest, safe,",
   imageSize: { width: 1024, height: 1536 },
+  sampling: { steps: 10, cfg: 1 },
   finalEdited: false,
   galleryLoaded: false,
   galleryQuery: "",
@@ -56,6 +57,8 @@ const els = {
   useLlmInput: document.querySelector("#useLlmInput"),
   imageWidthInput: document.querySelector("#imageWidthInput"),
   imageHeightInput: document.querySelector("#imageHeightInput"),
+  stepsInput: document.querySelector("#stepsInput"),
+  cfgInput: document.querySelector("#cfgInput"),
   rawPrefixInput: document.querySelector("#rawPrefixInput"),
   extraDirectionInput: document.querySelector("#extraDirectionInput"),
   finalPromptInput: document.querySelector("#finalPromptInput"),
@@ -172,6 +175,25 @@ function currentImageSize() {
 function clampDimension(value) {
   if (!Number.isFinite(value)) return 1024;
   return Math.min(Math.max(Math.round(value), 64), 4096);
+}
+
+function currentSampling() {
+  const steps = Number(els.stepsInput.value || state.sampling.steps || 10);
+  const cfg = Number(els.cfgInput.value || state.sampling.cfg || 1);
+  return {
+    steps: clampSteps(steps),
+    cfg: clampCfg(cfg),
+  };
+}
+
+function clampSteps(value) {
+  if (!Number.isFinite(value)) return 10;
+  return Math.min(Math.max(Math.round(value), 1), 150);
+}
+
+function clampCfg(value) {
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(Math.max(value, 0), 30);
 }
 
 function updatePromptFromState(force = false) {
@@ -573,10 +595,13 @@ async function loadCatalog() {
   state.sortOptions = data.sorts || {};
   state.defaultSorts = data.defaults || {};
   state.imageSize = data.image_size || state.imageSize;
+  state.sampling = data.sampling || state.sampling;
   state.defaultPrefix = data.default_prefix;
   els.rawPrefixInput.value = state.defaultPrefix;
   els.imageWidthInput.value = state.imageSize.width || 1024;
   els.imageHeightInput.value = state.imageSize.height || 1536;
+  els.stepsInput.value = state.sampling.steps || 10;
+  els.cfgInput.value = state.sampling.cfg ?? 1;
   els.catalogSummary.textContent = `${data.total} tags loaded`;
   const comfy = data.comfyui || {};
   els.comfyStatus.textContent = comfy.ok ? "ComfyUI Online" : "ComfyUI Offline";
@@ -794,6 +819,7 @@ function renderGalleryCard(run) {
   }
 
   const imageSize = run.image_size || {};
+  const sampling = run.sampling || run.metadata?.sampling || {};
   const prompt = run.final_prompt || "";
   const selectedTags = splitSelectedTags(run.selected_tags);
   const body = document.createElement("div");
@@ -806,6 +832,7 @@ function renderGalleryCard(run) {
     <div class="gallery-meta-line">
       <span>${escapeHtml(formatDateTime(run.created_at))}</span>
       <span>${escapeHtml(imageSizeLabel(imageSize))}</span>
+      <span>${escapeHtml(samplingLabel(sampling))}</span>
       <span>${Number(run.images?.length || 0)} image(s)</span>
     </div>
     <p class="gallery-prompt">${escapeHtml(prompt || "No prompt saved")}</p>
@@ -835,6 +862,11 @@ function imageSizeLabel(size) {
   return `${size.width} x ${size.height}`;
 }
 
+function samplingLabel(sampling) {
+  if (!sampling?.steps && sampling?.cfg === undefined) return "sampling unknown";
+  return `${sampling.steps || "?"} steps / CFG ${sampling.cfg ?? "?"}`;
+}
+
 function splitSelectedTags(selectedTags) {
   if (!Array.isArray(selectedTags)) return [];
   return selectedTags
@@ -861,6 +893,7 @@ async function runGenerate() {
           use_llm: true,
           raw_prefix: els.rawPrefixInput.value,
           ...currentImageSize(),
+          ...currentSampling(),
         }),
       });
       finalPrompt = prepared.final_prompt;
@@ -880,6 +913,7 @@ async function runGenerate() {
       prompt_mode: promptMode,
       submit_to_comfyui: submitToComfy,
       ...currentImageSize(),
+      ...currentSampling(),
     };
     const result = await api("/api/generate", { method: "POST", body: JSON.stringify(payload) });
     els.finalPromptInput.value = result.final_prompt;
@@ -911,6 +945,7 @@ async function runRandom() {
       extra_direction: els.randomExtraInput.value,
       submit_to_comfyui: els.randomSubmitComfyInput.checked,
       ...currentImageSize(),
+      ...currentSampling(),
     };
     document.querySelectorAll("[data-random-count]").forEach(input => {
       payload[`${input.dataset.randomCount}_count`] = Number(input.value || 0);

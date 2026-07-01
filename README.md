@@ -102,17 +102,27 @@ The default `config.json` is set for the included `workflows/Anima8.json`:
   "workflow": {
     "source": "workflows/Anima8.json",
     "output": "workflows/Anima8.generated.json",
-    "prompt_node_id": "11",
-    "prompt_input_name": "text",
-    "seed_node_id": "24",
-    "seed_input_name": "seed"
+    "input_bindings": {
+      "prompt": "11.inputs.text",
+      "seed": "24.inputs.seed",
+      "width": "12.inputs.width",
+      "height": "12.inputs.height",
+      "steps": "24.inputs.steps",
+      "cfg": "24.inputs.cfg"
+    },
+    "defaults": {
+      "width": 1024,
+      "height": 1536,
+      "steps": 10,
+      "cfg": 1
+    }
   }
 }
 ```
 
-If you replace the workflow, open the workflow JSON and find the positive prompt node. For a common ComfyUI workflow this is usually a `CLIPTextEncode` node whose `inputs` include `text`. Put that node id into `prompt_node_id`. If a random seed should be written, set `seed_node_id` and `seed_input_name`; otherwise leave `seed_node_id` empty.
+If you replace the workflow, open the workflow JSON and bind each UI field to the target ComfyUI input with `node_id.inputs.input_name`. For a common ComfyUI workflow, the positive prompt is usually a `CLIPTextEncode` node whose `inputs` include `text`; sampler values such as `seed`, `steps`, and `cfg` are usually on a `KSampler` node. If a random seed should not be written, set the `seed` binding to an empty string.
 
-Every generation reads a fresh copy from `workflow.source`, writes the final prompt, optionally writes a random seed, then saves `workflow.output`.
+Every generation reads a fresh copy from `workflow.source`, writes the final prompt, image size, sampler settings, and optionally a random seed, then saves `workflow.output`.
 
 ## Start
 

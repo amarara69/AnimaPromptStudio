@@ -42,7 +42,7 @@ class GeneratedAssetStore:
             "dir": relative_to_project(output_dir),
         }
 
-    def save_run(self, *, final_prompt, mode, selected_tags, workflow_path, comfy_payload, label="selected", tags=None, image_size=None):
+    def save_run(self, *, final_prompt, mode, selected_tags, workflow_path, comfy_payload, label="selected", tags=None, image_size=None, sampling=None):
         run_dir = self._create_run_dir(label, comfy_payload.get("prompt_id"))
         saved_images = []
         errors = []
@@ -65,6 +65,7 @@ class GeneratedAssetStore:
             "final_prompt": final_prompt,
             "selected_tags": selected_tags,
             "image_size": image_size or {},
+            "sampling": sampling or {},
             "tags": tags or [],
             "workflow_path": workflow_path,
             "comfyui": {
@@ -148,6 +149,7 @@ class GeneratedAssetStore:
             "final_prompt": prompt,
             "selected_tags": selected_tags,
             "image_size": metadata.get("image_size") or {},
+            "sampling": metadata.get("sampling") or {},
             "workflow_path": metadata.get("workflow_path") or "",
             "comfyui": metadata.get("comfyui") or {},
             "saved_images": metadata.get("saved_images") or [],
@@ -163,6 +165,7 @@ class GeneratedAssetStore:
             "final_prompt": prompt,
             "selected_tags": selected_tags,
             "image_size": lightweight_metadata["image_size"],
+            "sampling": lightweight_metadata["sampling"],
             "prompt_path": relative_to_project(prompt_path) if prompt_path.exists() else "",
             "metadata_path": relative_to_project(run_dir / "metadata.json") if (run_dir / "metadata.json").exists() else "",
             "images": images,

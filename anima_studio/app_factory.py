@@ -10,7 +10,7 @@ from .llm import LLMClient
 from .prompting import build_raw_prompt, tag_values
 from .run_log import RunLog
 from .tags import TagRepository
-from .workflow import WorkflowService
+from .workflow import WorkflowService, normalize_cfg, normalize_steps
 
 
 def create_app(config):
@@ -23,7 +23,7 @@ def create_app(config):
     image_cache = ImageCache(config, log)
     llm = LLMClient(config, log)
 
-    def build_random_result(payload, counts, fixed_tags, random_filters, random_queries, image_size, index):
+    def build_random_result(payload, counts, fixed_tags, random_filters, random_queries, image_size, sampling, index):
         selected = tags.random_tags(
             counts,
             fixed_tags=fixed_tags,
@@ -47,7 +47,7 @@ def create_app(config):
                 prompt_payload["extra_direction"],
             )
             mode = "raw"
-        workflow, workflow_path = workflow_service.write_prompt(final_prompt, image_size=image_size)
+        workflow, workflow_path = workflow_service.write_prompt(final_prompt, image_size=image_size, sampling=sampling)
         comfy_payload = {"submitted": False, "prompt_id": None, "images": []}
         if prompt_payload["submit_to_comfyui"]:
             comfy_payload = comfyui.generate(workflow)
@@ -59,6 +59,7 @@ def create_app(config):
             workflow_path=workflow_path,
             comfy_payload=comfy_payload,
             image_size=image_size,
+            sampling=sampling,
             label=f"random-{index + 1:02d}",
         )
         return {
@@ -70,6 +71,7 @@ def create_app(config):
             "final_prompt": final_prompt,
             "workflow_path": workflow_path,
             "image_size": image_size,
+            "sampling": sampling,
             "comfyui": comfy_payload,
             "saved": saved_payload,
         }
@@ -83,6 +85,7 @@ def create_app(config):
         payload = tags.catalog()
         payload["default_prefix"] = config["raw_prompt"]["default_prefix"]
         payload["image_size"] = default_image_size(config)
+        payload["sampling"] = default_sampling(config)
         payload["comfyui"] = comfyui.status()
         return jsonify(payload)
 
@@ -156,6 +159,7 @@ def create_app(config):
             extra_direction = payload.get("extra_direction", "")
             use_llm = bool(payload.get("use_llm", False))
             image_size = image_size_from_payload(payload, config)
+            sampling = sampling_from_payload(payload, config)
             if payload.get("prompt_prepared") and payload.get("final_prompt"):
                 final_prompt = payload.get("final_prompt")
                 mode = payload.get("prompt_mode") or ("llm" if use_llm else "raw")
@@ -170,7 +174,7 @@ def create_app(config):
                 )
                 mode = "raw"
 
-            workflow, workflow_path = workflow_service.write_prompt(final_prompt, image_size=image_size)
+            workflow, workflow_path = workflow_service.write_prompt(final_prompt, image_size=image_size, sampling=sampling)
             comfy_payload = {"submitted": False, "prompt_id": None, "images": []}
             if payload.get("submit_to_comfyui", False):
                 comfy_payload = comfyui.generate(workflow)
@@ -182,6 +186,7 @@ def create_app(config):
                 workflow_path=workflow_path,
                 comfy_payload=comfy_payload,
                 image_size=image_size,
+                sampling=sampling,
                 label="selected",
             )
 
@@ -192,6 +197,7 @@ def create_app(config):
                 "final_prompt": final_prompt,
                 "workflow_path": workflow_path,
                 "image_size": image_size,
+                "sampling": sampling,
                 "comfyui": comfy_payload,
                 "saved": saved_payload,
             })
@@ -218,6 +224,7 @@ def create_app(config):
             random_filters = payload.get("random_filters") or {}
             random_queries = payload.get("random_queries") or {}
             image_size = image_size_from_payload(payload, config)
+            sampling = sampling_from_payload(payload, config)
             results = []
             for index in range(count):
                 results.append(build_random_result(
@@ -227,6 +234,7 @@ def create_app(config):
                     random_filters,
                     random_queries,
                     image_size,
+                    sampling,
                     index,
                 ))
             return jsonify({"ok": True, "results": results})
@@ -252,6 +260,7 @@ def create_app(config):
         random_filters = payload.get("random_filters") or {}
         random_queries = payload.get("random_queries") or {}
         image_size = image_size_from_payload(payload, config)
+        sampling = sampling_from_payload(payload, config)
 
         @stream_with_context
         def stream_results():
@@ -264,6 +273,7 @@ def create_app(config):
                         random_filters,
                         random_queries,
                         image_size,
+                        sampling,
                         index,
                     )
                     yield json.dumps({"type": "result", "result": result}, ensure_ascii=False) + "\n"
@@ -334,9 +344,19 @@ def create_app(config):
 
 def default_image_size(config):
     workflow_config = config.get("workflow", {})
+    defaults = workflow_config.get("defaults", {})
     return {
-        "width": int(workflow_config.get("default_width") or 1024),
-        "height": int(workflow_config.get("default_height") or 1536),
+        "width": int(defaults.get("width", workflow_config.get("default_width") or 1024)),
+        "height": int(defaults.get("height", workflow_config.get("default_height") or 1536)),
+    }
+
+
+def default_sampling(config):
+    workflow_config = config.get("workflow", {})
+    defaults = workflow_config.get("defaults", {})
+    return {
+        "steps": normalize_steps(defaults.get("steps", 10)),
+        "cfg": normalize_cfg(defaults.get("cfg", 1)),
     }
 
 
@@ -345,6 +365,14 @@ def image_size_from_payload(payload, config):
     return {
         "width": normalize_image_dimension(payload.get("image_width"), default_size["width"], "width"),
         "height": normalize_image_dimension(payload.get("image_height"), default_size["height"], "height"),
+    }
+
+
+def sampling_from_payload(payload, config):
+    defaults = default_sampling(config)
+    return {
+        "steps": normalize_steps(payload.get("steps", defaults["steps"])),
+        "cfg": normalize_cfg(payload.get("cfg", defaults["cfg"])),
     }
 
 
@@ -358,3 +386,4 @@ def normalize_image_dimension(value, fallback, name):
     if number < 64 or number > 4096:
         raise ValueError(f"Image {name} must be between 64 and 4096.")
     return number
+
