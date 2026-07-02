@@ -1,331 +1,18 @@
 {
-  "639": {
+  "11": {
     "inputs": {
-      "seed": 933181170402557,
-      "steps": 10,
-      "cfg": 1,
-      "sampler_name": "euler_ancestral",
-      "scheduler": "simple",
-      "denoise": 1,
-      "model": [
-        "769",
-        0
-      ],
-      "positive": [
-        "651",
-        0
-      ],
-      "negative": [
-        "650",
-        0
-      ],
-      "latent_image": [
-        "767",
-        0
-      ]
-    },
-    "class_type": "KSampler",
-    "_meta": {
-      "title": "KSampler"
-    }
-  },
-  "640": {
-    "inputs": {
-      "vae_name": "qwen_image_vae.safetensors"
-    },
-    "class_type": "VAELoader",
-    "_meta": {
-      "title": "Load VAE"
-    }
-  },
-  "642": {
-    "inputs": {
-      "clip_name": "miaomiaoHarem_anima13_txt.safetensors",
-      "type": "lumina2",
-      "device": "default"
-    },
-    "class_type": "CLIPLoader",
-    "_meta": {
-      "title": "Load CLIP"
-    }
-  },
-  "649": {
-    "inputs": {
-      "samples": [
-        "639",
-        0
-      ],
-      "vae": [
-        "640",
-        0
-      ]
-    },
-    "class_type": "VAEDecode",
-    "_meta": {
-      "title": "VAE Decode"
-    }
-  },
-  "650": {
-    "inputs": {
-      "text": "worst quality, low quality, score_1, score_2, score_3, artist name",
+      "text": "masterpiece, best quality, score_9, score_8, highres, 2025, newest, safe",
       "clip": [
-        "642",
+        "22",
         0
       ]
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Negative Prompt)"
+      "title": "CLIP Text Encode (Prompt)"
     }
   },
-  "651": {
-    "inputs": {
-      "text": "masterpiece, best quality, score_9, score_8, highres, 2025, newest, safe.",
-      "clip": [
-        "642",
-        0
-      ]
-    },
-    "class_type": "CLIPTextEncode",
-    "_meta": {
-      "title": "CLIP Text Encode (Positive Prompt)"
-    }
-  },
-  "652": {
-    "inputs": {
-      "unet_name": "miaomiaoHarem_anima13.safetensors",
-      "weight_dtype": "default"
-    },
-    "class_type": "UNETLoader",
-    "_meta": {
-      "title": "Load Diffusion Model"
-    }
-  },
-  "657": {
-    "inputs": {
-      "mask": [
-        "659",
-        1
-      ]
-    },
-    "class_type": "LayerMask: MaskPreview",
-    "_meta": {
-      "title": "LayerMask: MaskPreview"
-    }
-  },
-  "658": {
-    "inputs": {
-      "image": "ComfyUI_00252_.png"
-    },
-    "class_type": "LoadImage",
-    "_meta": {
-      "title": "Load Image"
-    }
-  },
-  "659": {
-    "inputs": {
-      "aspect_ratio": "original",
-      "proportional_width": 1,
-      "proportional_height": 1,
-      "fit": "crop",
-      "method": "lanczos",
-      "round_to_multiple": "8",
-      "scale_to_side": "longest",
-      "scale_to_length": 1536,
-      "background_color": "#000000",
-      "image": [
-        "658",
-        0
-      ],
-      "mask": [
-        "658",
-        1
-      ]
-    },
-    "class_type": "LayerUtility: ImageScaleByAspectRatio V2",
-    "_meta": {
-      "title": "LayerUtility: ImageScaleByAspectRatio V2"
-    }
-  },
-  "660": {
-    "inputs": {
-      "black_pixel_for_xinsir_cn": true,
-      "image": [
-        "659",
-        0
-      ],
-      "mask": [
-        "659",
-        1
-      ]
-    },
-    "class_type": "InpaintPreprocessor",
-    "_meta": {
-      "title": "Inpaint Preprocessor"
-    }
-  },
-  "662": {
-    "inputs": {
-      "lllite_name": "anima-lllite-inpainting-v2.safetensors",
-      "strength": 0.8000000000000002,
-      "start_percent": 0,
-      "end_percent": 0.8000000000000002,
-      "preserve_wrapper": true,
-      "model": [
-        "762",
-        0
-      ],
-      "image": [
-        "660",
-        0
-      ],
-      "mask": [
-        "659",
-        1
-      ]
-    },
-    "class_type": "AnimaLLLiteApply",
-    "_meta": {
-      "title": "Apply Anima ControlNet-LLLite"
-    }
-  },
-  "663": {
-    "inputs": {
-      "samples": [
-        "664",
-        0
-      ],
-      "mask": [
-        "659",
-        1
-      ]
-    },
-    "class_type": "SetLatentNoiseMask",
-    "_meta": {
-      "title": "Set Latent Noise Mask"
-    }
-  },
-  "664": {
-    "inputs": {
-      "pixels": [
-        "659",
-        0
-      ],
-      "vae": [
-        "640",
-        0
-      ]
-    },
-    "class_type": "VAEEncode",
-    "_meta": {
-      "title": "VAE Encode"
-    }
-  },
-  "676": {
-    "inputs": {
-      "lora_name": "anima-turbo-lora-v0.2.safetensors",
-      "strength_model": 0.8,
-      "model": [
-        "652",
-        0
-      ]
-    },
-    "class_type": "LoraLoaderModelOnly",
-    "_meta": {
-      "title": "Load LoRA"
-    }
-  },
-  "698": {
-    "inputs": {
-      "rgthree_comparer": {
-        "images": [
-          {
-            "name": "A",
-            "selected": true,
-            "url": "/api/view?filename=rgthree.compare._temp_plmtz_00001_.png&type=temp&subfolder=&rand=0.9339868125806782"
-          },
-          {
-            "name": "B",
-            "selected": true,
-            "url": "/api/view?filename=rgthree.compare._temp_plmtz_00002_.png&type=temp&subfolder=&rand=0.9258308594924404"
-          }
-        ]
-      },
-      "image_a": [
-        "659",
-        0
-      ],
-      "image_b": [
-        "649",
-        0
-      ]
-    },
-    "class_type": "Image Comparer (rgthree)",
-    "_meta": {
-      "title": "Image Comparer (rgthree)"
-    }
-  },
-  "701": {
-    "inputs": {
-      "filename_prefix": "ComfyUI",
-      "images": [
-        "649",
-        0
-      ]
-    },
-    "class_type": "SaveImage",
-    "_meta": {
-      "title": "Save Image"
-    }
-  },
-  "762": {
-    "inputs": {
-      "lora_name": "anima-highres-aesthetic-boost.safetensors",
-      "strength_model": 1.0000000000000002,
-      "model": [
-        "676",
-        0
-      ]
-    },
-    "class_type": "LoraLoaderModelOnly",
-    "_meta": {
-      "title": "Load LoRA"
-    }
-  },
-  "763": {
-    "inputs": {
-      "filename_prefix": "ComfyUI",
-      "images": [
-        "649",
-        0
-      ]
-    },
-    "class_type": "SaveImage",
-    "_meta": {
-      "title": "Save Image"
-    }
-  },
-  "767": {
-    "inputs": {
-      "switch": [
-        "777",
-        0
-      ],
-      "on_false": [
-        "768",
-        4
-      ],
-      "on_true": [
-        "663",
-        0
-      ]
-    },
-    "class_type": "ComfySwitchNode",
-    "_meta": {
-      "title": "Switch"
-    }
-  },
-  "768": {
+  "12": {
     "inputs": {
       "mode": "Manual",
       "latent_type": "latent_4x8",
@@ -356,60 +43,134 @@
       "title": "Resolution Master"
     }
   },
-  "769": {
+  "13": {
     "inputs": {
-      "switch": [
-        "777",
+      "samples": [
+        "24",
         0
       ],
-      "on_false": [
-        "762",
-        0
-      ],
-      "on_true": [
-        "662",
+      "vae": [
+        "21",
         0
       ]
     },
-    "class_type": "ComfySwitchNode",
+    "class_type": "VAEDecode",
     "_meta": {
-      "title": "Switch"
+      "title": "VAE Decode"
     }
   },
-  "777": {
+  "17": {
     "inputs": {
-      "value": false
+      "text": "(worst quality, low quality:1.4), (zombie, sketch, interlocked fingers, comic),\n(bad anatomy), (deformed), (disfigured), (bad proportions), (extra limbs), (cloned face), (missing legs), (missing arms), (extra legs), (extra arms), (fused fingers), (too many fingers), (long neck),\n(text, signature, watermark, username, artist name, logo, copyright name, title, date:1.4),\nlowres, bad hands, error, missing fingers, extra digit, fewer fingers, cropped, jpeg artifacts, blurry, mutation, body horror, multiple breasts, mutated hands, bad feet, fused feet, poorly drawn hands, poorly drawn face,\n3d, realistic, photorealistic, lip, nose",
+      "clip": [
+        "22",
+        0
+      ]
     },
-    "class_type": "PrimitiveBoolean",
+    "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "Boolean"
+      "title": "CLIP Text Encode (Prompt)"
     }
   },
-  "787": {
+  "20": {
     "inputs": {
-      "upscale_by": 2,
-      "seed": 569514746389658,
-      "steps": 15,
-      "cfg": 3,
+      "filename_prefix": "ComfyUI",
+      "images": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Image"
+    }
+  },
+  "21": {
+    "inputs": {
+      "vae_name": "qwen_image_vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "22": {
+    "inputs": {
+      "clip_name": "miaomiaoHarem_anima13_txt.safetensors",
+      "type": "lumina2",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load CLIP"
+    }
+  },
+  "23": {
+    "inputs": {
+      "unet_name": "miaomiaoHarem_anima13.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model"
+    }
+  },
+  "24": {
+    "inputs": {
+      "seed": 888422284211094,
+      "steps": 10,
+      "cfg": 1,
       "sampler_name": "euler_ancestral",
-      "scheduler": "normal",
-      "denoise": 0.05,
-      "mode_type": "Linear",
-      "tile_width": 512,
-      "tile_height": 512,
-      "mask_blur": 8,
-      "tile_padding": 32,
-      "seam_fix_mode": "None",
-      "seam_fix_denoise": 0.75,
-      "seam_fix_width": 64,
-      "seam_fix_mask_blur": 16,
-      "seam_fix_padding": 16,
-      "force_uniform_tiles": true,
-      "tiled_decode": false
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": [
+        "27",
+        0
+      ],
+      "positive": [
+        "11",
+        0
+      ],
+      "negative": [
+        "17",
+        0
+      ],
+      "latent_image": [
+        "12",
+        4
+      ]
     },
-    "class_type": "UltimateSDUpscale",
+    "class_type": "KSampler",
     "_meta": {
-      "title": "Ultimate SD Upscale"
+      "title": "KSampler"
+    }
+  },
+  "27": {
+    "inputs": {
+      "lora_name": "anima-highres-aesthetic-boost.safetensors",
+      "strength_model": 1,
+      "model": [
+        "28",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load LoRA"
+    }
+  },
+  "28": {
+    "inputs": {
+      "lora_name": "anima-turbo-lora-v0.2.safetensors",
+      "strength_model": 0.8000000000000002,
+      "model": [
+        "23",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load LoRA"
     }
   }
 }

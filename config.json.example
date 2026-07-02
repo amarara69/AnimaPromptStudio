@@ -44,12 +44,12 @@
         "source": "workflows/Anima-mm.json",
         "output": "workflows/Anima-mm.generated.json",
         "input_bindings": {
-          "prompt": "651.inputs.text",
-          "seed": "639.inputs.seed",
-          "width": "768.inputs.width",
-          "height": "768.inputs.height",
-          "steps": "639.inputs.steps",
-          "cfg": "639.inputs.cfg"
+          "prompt": "11.inputs.text",
+          "seed": "24.inputs.seed",
+          "width": "12.inputs.width",
+          "height": "12.inputs.height",
+          "steps": "24.inputs.steps",
+          "cfg": "24.inputs.cfg"
         },
         "defaults": {
           "width": 1024,
