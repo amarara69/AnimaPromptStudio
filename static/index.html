@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Anima Prompt Studio</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20260701-05" />
+    <link rel="stylesheet" href="/static/styles.css?v=20260702-01" />
   </head>
   <body>
     <header class="topbar">
@@ -39,6 +39,11 @@
           </div>
         </div>
         <div id="galleryGrid" class="gallery-grid"></div>
+        <div class="gallery-pager">
+          <button id="galleryPrevPageBtn" type="button" title="Previous gallery page">Prev</button>
+          <span id="galleryPageInfo">Page 1 / 1</span>
+          <button id="galleryNextPageBtn" type="button" title="Next gallery page">Next</button>
+        </div>
       </section>
 
       <section class="tag-browser" aria-label="Tag browser">
@@ -87,6 +92,7 @@
           <details class="advanced-options">
             <summary>Advanced options</summary>
             <div class="size-grid">
+              <label class="workflow-field"><span>Workflow</span><select id="workflowSelect"></select></label>
               <label><span>Width</span><input id="imageWidthInput" type="number" min="64" max="4096" step="64" value="1024" /></label>
               <label><span>Height</span><input id="imageHeightInput" type="number" min="64" max="4096" step="64" value="1536" /></label>
               <label><span>Steps</span><input id="stepsInput" type="number" min="1" max="150" step="1" value="10" /></label>
@@ -180,6 +186,6 @@
       <div id="logItems" class="log-items"></div>
     </dialog>
 
-    <script src="/static/app.js?v=20260701-05"></script>
+    <script src="/static/app.js?v=20260702-01"></script>
   </body>
 </html>

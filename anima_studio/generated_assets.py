@@ -20,10 +20,17 @@ class GeneratedAssetStore:
     def root_dir(self):
         return project_path(self.config.get("data", {}).get("generated_dir", "data/generated"))
 
-    def list_runs(self, *, limit=100, query=""):
+    def list_runs(self, *, limit=100, query="", page=1, page_size=None):
         output_dir = self.root_dir()
         if not output_dir.exists():
-            return {"items": [], "total": 0, "dir": relative_to_project(output_dir)}
+            return {
+                "items": [],
+                "total": 0,
+                "page": 1,
+                "page_size": normalize_page_size(page_size or limit),
+                "page_count": 1,
+                "dir": relative_to_project(output_dir),
+            }
 
         query = str(query or "").strip().lower()
         runs = []
@@ -35,14 +42,22 @@ class GeneratedAssetStore:
                 continue
             runs.append(run)
 
-        limit = max(1, min(int(limit or 100), 500))
+        page_size = normalize_page_size(page_size or limit)
+        total = len(runs)
+        page_count = max(1, (total + page_size - 1) // page_size)
+        page = normalize_page(page, page_count)
+        start = (page - 1) * page_size
+        end = start + page_size
         return {
-            "items": runs[:limit],
-            "total": len(runs),
+            "items": runs[start:end],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "page_count": page_count,
             "dir": relative_to_project(output_dir),
         }
 
-    def save_run(self, *, final_prompt, mode, selected_tags, workflow_path, comfy_payload, label="selected", tags=None, image_size=None, sampling=None):
+    def save_run(self, *, final_prompt, mode, selected_tags, workflow_path, comfy_payload, label="selected", tags=None, image_size=None, sampling=None, workflow=None):
         run_dir = self._create_run_dir(label, comfy_payload.get("prompt_id"))
         saved_images = []
         errors = []
@@ -68,6 +83,7 @@ class GeneratedAssetStore:
             "sampling": sampling or {},
             "tags": tags or [],
             "workflow_path": workflow_path,
+            "workflow": workflow or {},
             "comfyui": {
                 "submitted": comfy_payload.get("submitted", False),
                 "prompt_id": comfy_payload.get("prompt_id"),
@@ -151,6 +167,7 @@ class GeneratedAssetStore:
             "image_size": metadata.get("image_size") or {},
             "sampling": metadata.get("sampling") or {},
             "workflow_path": metadata.get("workflow_path") or "",
+            "workflow": metadata.get("workflow") or {},
             "comfyui": metadata.get("comfyui") or {},
             "saved_images": metadata.get("saved_images") or [],
             "errors": metadata.get("errors") or [],
@@ -166,6 +183,7 @@ class GeneratedAssetStore:
             "selected_tags": selected_tags,
             "image_size": lightweight_metadata["image_size"],
             "sampling": lightweight_metadata["sampling"],
+            "workflow": lightweight_metadata["workflow"],
             "prompt_path": relative_to_project(prompt_path) if prompt_path.exists() else "",
             "metadata_path": relative_to_project(run_dir / "metadata.json") if (run_dir / "metadata.json").exists() else "",
             "images": images,
@@ -211,6 +229,22 @@ def safe_filename(value):
     value = Path(str(value or "")).name
     value = re.sub(r"[^a-zA-Z0-9._-]+", "-", value).strip(".-")
     return value[:120]
+
+
+def normalize_page(value, page_count):
+    try:
+        page = int(value)
+    except (TypeError, ValueError):
+        page = 1
+    return min(max(page, 1), max(int(page_count or 1), 1))
+
+
+def normalize_page_size(value):
+    try:
+        page_size = int(value)
+    except (TypeError, ValueError):
+        page_size = 24
+    return max(1, min(page_size, 100))
 
 
 def relative_to_project(path):
@@ -267,6 +301,8 @@ def searchable_run_text(run):
         run.get("name", ""),
         run.get("label", ""),
         run.get("mode", ""),
+        (run.get("workflow") or {}).get("id", ""),
+        (run.get("workflow") or {}).get("label", ""),
         run.get("final_prompt", ""),
         " ".join(run.get("selected_tags") or []),
     ]

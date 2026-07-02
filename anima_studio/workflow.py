@@ -1,7 +1,7 @@
 import json
 import random
 
-from .config import project_path
+from .config import project_path, workflow_option_by_id, workflow_option_payload
 
 
 class WorkflowService:
@@ -9,8 +9,8 @@ class WorkflowService:
         self.config = config
         self.log = log
 
-    def write_prompt(self, final_prompt, image_size=None, sampling=None):
-        workflow_config = self.config.get("workflow", {})
+    def write_prompt(self, final_prompt, image_size=None, sampling=None, workflow_id=None):
+        workflow_config = workflow_option_by_id(self.config, workflow_id)
         source_path = project_path(workflow_config.get("source", "workflows/Anima8.json"))
         output_path = project_path(workflow_config.get("output", "workflows/Anima8.generated.json"))
         input_bindings = workflow_config.get("input_bindings", {})
@@ -24,12 +24,12 @@ class WorkflowService:
         )
         prompt_node_id, _ = self._set_bound_input(workflow, "prompt", prompt_binding, final_prompt)
 
-        resolved_size = self._resolve_image_size(workflow, image_size)
+        resolved_size = self._resolve_image_size(workflow, image_size, workflow_config)
         if resolved_size:
             self._set_bound_input(workflow, "width", input_bindings.get("width"), resolved_size["width"])
             self._set_bound_input(workflow, "height", input_bindings.get("height"), resolved_size["height"])
 
-        resolved_sampling = self._resolve_sampling(workflow, sampling)
+        resolved_sampling = self._resolve_sampling(workflow, sampling, workflow_config)
         if resolved_sampling:
             self._set_bound_input(workflow, "steps", input_bindings.get("steps"), resolved_sampling["steps"], required=False)
             self._set_bound_input(workflow, "cfg", input_bindings.get("cfg"), resolved_sampling["cfg"], required=False)
@@ -48,12 +48,14 @@ class WorkflowService:
             "Workflow written.",
             source=str(source_path),
             output=str(output_path),
+            workflow_id=workflow_config.get("id"),
+            workflow_label=workflow_config.get("label"),
             prompt_node_id=str(prompt_node_id),
             image_size=resolved_size,
             sampling=resolved_sampling,
             seed=seed,
         )
-        return workflow, str(output_path.relative_to(project_path(".")))
+        return workflow, str(output_path.relative_to(project_path("."))), workflow_option_payload(workflow_config)
 
     def _set_bound_input(self, workflow, logical_name, binding, value, required=True):
         if not binding:
@@ -64,8 +66,8 @@ class WorkflowService:
         self._set_input(workflow, node_id, input_name, value)
         return node_id, input_name
 
-    def _get_bound_input(self, workflow, logical_name):
-        binding = self.config.get("workflow", {}).get("input_bindings", {}).get(logical_name)
+    def _get_bound_input(self, workflow, logical_name, workflow_config):
+        binding = workflow_config.get("input_bindings", {}).get(logical_name)
         if not binding:
             return None
         node_id, input_name = parse_workflow_input_binding(binding, logical_name)
@@ -89,20 +91,19 @@ class WorkflowService:
                 return node_id
         raise ValueError("Could not auto-detect prompt node. Set workflow.prompt_node_id in config.json.")
 
-    def _resolve_image_size(self, workflow, image_size):
+    def _resolve_image_size(self, workflow, image_size, workflow_config):
         width = None
         height = None
         if image_size:
             width = image_size.get("width")
             height = image_size.get("height")
         if width is None or height is None:
-            workflow_config = self.config.get("workflow", {})
             defaults = workflow_config.get("defaults", {})
             width = width if width is not None else defaults.get("width", workflow_config.get("default_width"))
             height = height if height is not None else defaults.get("height", workflow_config.get("default_height"))
         if width is None or height is None:
-            width = width if width is not None else self._get_bound_input(workflow, "width")
-            height = height if height is not None else self._get_bound_input(workflow, "height")
+            width = width if width is not None else self._get_bound_input(workflow, "width", workflow_config)
+            height = height if height is not None else self._get_bound_input(workflow, "height", workflow_config)
         if width is None or height is None:
             size_node_id = self._detect_size_node(workflow)
             inputs = workflow.get(str(size_node_id), {}).get("inputs", {})
@@ -113,20 +114,19 @@ class WorkflowService:
             "height": normalize_dimension(height, "height"),
         }
 
-    def _resolve_sampling(self, workflow, sampling):
+    def _resolve_sampling(self, workflow, sampling, workflow_config):
         steps = None
         cfg = None
         if sampling:
             steps = sampling.get("steps")
             cfg = sampling.get("cfg")
         if steps is None or cfg is None:
-            workflow_config = self.config.get("workflow", {})
             defaults = workflow_config.get("defaults", {})
             steps = steps if steps is not None else defaults.get("steps")
             cfg = cfg if cfg is not None else defaults.get("cfg")
         if steps is None or cfg is None:
-            steps = steps if steps is not None else self._get_bound_input(workflow, "steps")
-            cfg = cfg if cfg is not None else self._get_bound_input(workflow, "cfg")
+            steps = steps if steps is not None else self._get_bound_input(workflow, "steps", workflow_config)
+            cfg = cfg if cfg is not None else self._get_bound_input(workflow, "cfg", workflow_config)
         if steps is None and cfg is None:
             return None
         return {

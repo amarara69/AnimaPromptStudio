@@ -197,6 +197,28 @@ button:hover {
   gap: 10px;
 }
 
+.gallery-pager {
+  min-height: 46px;
+  display: grid;
+  grid-template-columns: 88px minmax(120px, 1fr) 88px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.gallery-pager span {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.gallery-pager button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
 .gallery-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
@@ -948,6 +970,10 @@ textarea {
   margin-bottom: 12px;
 }
 
+.workflow-field {
+  grid-column: 1 / -1;
+}
+
 .mode-panel {
   display: grid;
   gap: 11px;
@@ -1263,6 +1289,11 @@ label {
 
   .gallery-actions {
     grid-template-columns: 1fr;
+  }
+
+  .gallery-pager {
+    grid-template-columns: 72px minmax(80px, 1fr) 72px;
+    padding: 9px 12px;
   }
 
   .gallery-grid {

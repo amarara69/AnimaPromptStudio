@@ -95,11 +95,12 @@ When `Submit to ComfyUI` is enabled, the backend:
 
 ## Configure Workflow Nodes
 
-The default `config.json` is set for the included `workflows/Anima8.json`:
+The default `config.json` is set for the included `workflows/Anima8.json` and can expose multiple workflow choices in the UI:
 
 ```json
 {
   "workflow": {
+    "default": "anima8",
     "source": "workflows/Anima8.json",
     "output": "workflows/Anima8.generated.json",
     "input_bindings": {
@@ -115,14 +116,58 @@ The default `config.json` is set for the included `workflows/Anima8.json`:
       "height": 1536,
       "steps": 10,
       "cfg": 1
-    }
+    },
+    "options": [
+      {
+        "id": "anima8",
+        "label": "Anima8",
+        "source": "workflows/Anima8.json",
+        "output": "workflows/Anima8.generated.json",
+        "input_bindings": {
+          "prompt": "11.inputs.text",
+          "seed": "24.inputs.seed",
+          "width": "12.inputs.width",
+          "height": "12.inputs.height",
+          "steps": "24.inputs.steps",
+          "cfg": "24.inputs.cfg"
+        },
+        "defaults": {
+          "width": 1024,
+          "height": 1536,
+          "steps": 10,
+          "cfg": 1
+        }
+      },
+      {
+        "id": "anima-mm",
+        "label": "Anima-mm",
+        "source": "workflows/Anima-mm.json",
+        "output": "workflows/Anima-mm.generated.json",
+        "input_bindings": {
+          "prompt": "651.inputs.text",
+          "seed": "639.inputs.seed",
+          "width": "768.inputs.width",
+          "height": "768.inputs.height",
+          "steps": "639.inputs.steps",
+          "cfg": "639.inputs.cfg"
+        },
+        "defaults": {
+          "width": 1024,
+          "height": 1536,
+          "steps": 10,
+          "cfg": 1
+        }
+      }
+    ]
   }
 }
 ```
 
-If you replace the workflow, open the workflow JSON and bind each UI field to the target ComfyUI input with `node_id.inputs.input_name`. For a common ComfyUI workflow, the positive prompt is usually a `CLIPTextEncode` node whose `inputs` include `text`; sampler values such as `seed`, `steps`, and `cfg` are usually on a `KSampler` node. If a random seed should not be written, set the `seed` binding to an empty string.
+Each item in `workflow.options` appears in the right-side `Workflow` selector under Advanced options. `workflow.default` is selected on page load. The top-level `workflow.source`, `workflow.output`, `workflow.input_bindings`, and `workflow.defaults` are still supported for older single-workflow configs; when `workflow.options` is omitted, the app treats those top-level fields as one workflow option.
 
-Every generation reads a fresh copy from `workflow.source`, writes the final prompt, image size, sampler settings, and optionally a random seed, then saves `workflow.output`.
+If you replace or add a workflow, open the workflow JSON and bind each UI field to the target ComfyUI input with `node_id.inputs.input_name`. For a common ComfyUI workflow, the positive prompt is usually a `CLIPTextEncode` node whose `inputs` include `text`; sampler values such as `seed`, `steps`, and `cfg` are usually on a `KSampler` node. If a random seed should not be written, set the `seed` binding to an empty string.
+
+Every generation reads a fresh copy from the selected workflow's `source`, writes the final prompt, image size, sampler settings, and optionally a random seed, then saves that workflow's `output`. Generated run metadata stores the selected workflow id, label, source, and output so the gallery can show which workflow was used.
 
 ## Start
 

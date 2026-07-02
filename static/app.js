@@ -19,11 +19,18 @@ const state = {
   fixed: new Set(),
   liked: new Set(JSON.parse(localStorage.getItem("animaLikedTags") || "[]")),
   defaultPrefix: "masterpiece, best quality, score_9, score_8, highres, 2025, newest, safe,",
+  workflows: [],
+  activeWorkflowId: "",
   imageSize: { width: 1024, height: 1536 },
   sampling: { steps: 10, cfg: 1 },
   finalEdited: false,
+  finalPromptSignature: "",
   galleryLoaded: false,
   galleryQuery: "",
+  galleryPage: 1,
+  galleryPageSize: 24,
+  galleryPageCount: 1,
+  galleryTotal: 0,
 };
 
 const els = {
@@ -35,6 +42,9 @@ const els = {
   gallerySummary: document.querySelector("#gallerySummary"),
   gallerySearchInput: document.querySelector("#gallerySearchInput"),
   refreshGalleryBtn: document.querySelector("#refreshGalleryBtn"),
+  galleryPrevPageBtn: document.querySelector("#galleryPrevPageBtn"),
+  galleryNextPageBtn: document.querySelector("#galleryNextPageBtn"),
+  galleryPageInfo: document.querySelector("#galleryPageInfo"),
   galleryGrid: document.querySelector("#galleryGrid"),
   groupTabs: document.querySelector("#groupTabs"),
   browserBody: document.querySelector("#browserBody"),
@@ -55,6 +65,7 @@ const els = {
   selectedModePanel: document.querySelector("#selectedModePanel"),
   randomModePanel: document.querySelector("#randomModePanel"),
   useLlmInput: document.querySelector("#useLlmInput"),
+  workflowSelect: document.querySelector("#workflowSelect"),
   imageWidthInput: document.querySelector("#imageWidthInput"),
   imageHeightInput: document.querySelector("#imageHeightInput"),
   stepsInput: document.querySelector("#stepsInput"),
@@ -155,12 +166,41 @@ function parseStreamLine(line) {
 }
 
 function buildPrompt() {
-  const tags = [...state.selected.values()].map(tag => tag.raw || tag.name).filter(Boolean);
+  const tags = tagPromptValues([...state.selected.values()]);
   const parts = [els.rawPrefixInput.value, ...tags, els.extraDirectionInput.value]
     .flatMap(part => String(part || "").split(","))
     .map(part => part.trim().replace(/,$/, ""))
     .filter(Boolean);
   return parts.join(", ");
+}
+
+function tagPromptValues(tags) {
+  return tags.map(tag => tag.raw || tag.name).filter(Boolean);
+}
+
+function promptInputSignature(
+  tags = [...state.selected.values()],
+  rawPrefix = els.rawPrefixInput.value,
+  extraDirection = els.extraDirectionInput.value,
+) {
+  return JSON.stringify({
+    raw_prefix: rawPrefix,
+    extra_direction: extraDirection,
+    tags: tags.map(tag => ({
+      id: tag.id || "",
+      raw: tag.raw || tag.name || "",
+    })),
+  });
+}
+
+function markFinalPromptCurrent(
+  tags = [...state.selected.values()],
+  edited = true,
+  rawPrefix = els.rawPrefixInput.value,
+  extraDirection = els.extraDirectionInput.value,
+) {
+  state.finalEdited = edited;
+  state.finalPromptSignature = promptInputSignature(tags, rawPrefix, extraDirection);
 }
 
 function currentImageSize() {
@@ -196,9 +236,50 @@ function clampCfg(value) {
   return Math.min(Math.max(value, 0), 30);
 }
 
+function currentWorkflowId() {
+  return els.workflowSelect.value || state.activeWorkflowId || state.workflows[0]?.id || "";
+}
+
+function workflowById(id) {
+  return state.workflows.find(workflow => workflow.id === id) || state.workflows[0] || null;
+}
+
+function renderWorkflowOptions() {
+  els.workflowSelect.innerHTML = "";
+  for (const workflow of state.workflows) {
+    const option = document.createElement("option");
+    option.value = workflow.id;
+    option.textContent = workflow.label || workflow.id;
+    els.workflowSelect.append(option);
+  }
+  els.workflowSelect.disabled = state.workflows.length <= 1;
+  if (state.activeWorkflowId) {
+    els.workflowSelect.value = state.activeWorkflowId;
+  }
+}
+
+function applyWorkflowDefaults(workflow, updateInputs = true) {
+  const defaults = workflow?.defaults || {};
+  state.imageSize = {
+    width: Number(defaults.width || state.imageSize.width || 1024),
+    height: Number(defaults.height || state.imageSize.height || 1536),
+  };
+  state.sampling = {
+    steps: Number(defaults.steps || state.sampling.steps || 10),
+    cfg: Number(defaults.cfg ?? state.sampling.cfg ?? 1),
+  };
+  if (!updateInputs) return;
+  els.imageWidthInput.value = state.imageSize.width || 1024;
+  els.imageHeightInput.value = state.imageSize.height || 1536;
+  els.stepsInput.value = state.sampling.steps || 10;
+  els.cfgInput.value = state.sampling.cfg ?? 1;
+}
+
 function updatePromptFromState(force = false) {
-  if (!state.finalEdited || force) {
+  const signature = promptInputSignature();
+  if (!state.finalEdited || state.finalPromptSignature !== signature || force) {
     els.finalPromptInput.value = buildPrompt();
+    markFinalPromptCurrent([...state.selected.values()], false);
   }
 }
 
@@ -594,14 +675,14 @@ async function loadCatalog() {
   state.groups = data.groups;
   state.sortOptions = data.sorts || {};
   state.defaultSorts = data.defaults || {};
+  state.workflows = data.workflows || (data.workflow ? [data.workflow] : []);
+  state.activeWorkflowId = data.workflow?.id || state.workflows[0]?.id || "";
   state.imageSize = data.image_size || state.imageSize;
   state.sampling = data.sampling || state.sampling;
   state.defaultPrefix = data.default_prefix;
   els.rawPrefixInput.value = state.defaultPrefix;
-  els.imageWidthInput.value = state.imageSize.width || 1024;
-  els.imageHeightInput.value = state.imageSize.height || 1536;
-  els.stepsInput.value = state.sampling.steps || 10;
-  els.cfgInput.value = state.sampling.cfg ?? 1;
+  renderWorkflowOptions();
+  applyWorkflowDefaults(workflowById(state.activeWorkflowId), true);
   els.catalogSummary.textContent = `${data.total} tags loaded`;
   const comfy = data.comfyui || {};
   els.comfyStatus.textContent = comfy.ok ? "ComfyUI Online" : "ComfyUI Offline";
@@ -739,6 +820,12 @@ function appendResult(result, title = "Generated") {
     <p>${escapeHtml((result.selected_tags || []).join(", "))}</p>
     <p>${escapeHtml(result.final_prompt || result.error || "")}</p>
   `;
+  const workflowName = result.workflow?.label || result.workflow?.id || "";
+  if (workflowName || result.workflow_path) {
+    const workflowLine = document.createElement("p");
+    workflowLine.textContent = `Workflow: ${workflowName || "configured"}${result.workflow_path ? ` (${result.workflow_path})` : ""}`;
+    body.append(workflowLine);
+  }
   if (!images.length && !result.error) {
     const note = document.createElement("p");
     note.className = "error-text";
@@ -768,20 +855,37 @@ function setGalleryMode(active) {
 
 async function loadGallery() {
   els.galleryGrid.innerHTML = '<div class="grid-loading">Loading generated images...</div>';
-  const params = new URLSearchParams({ limit: 200 });
+  const params = new URLSearchParams({
+    page: state.galleryPage,
+    page_size: state.galleryPageSize,
+  });
   if (state.galleryQuery.trim()) {
     params.set("q", state.galleryQuery.trim());
   }
   try {
     const data = await api(`/api/generated?${params.toString()}`);
     state.galleryLoaded = true;
+    state.galleryTotal = Number(data.total || 0);
+    state.galleryPage = Number(data.page || 1);
+    state.galleryPageSize = Number(data.page_size || state.galleryPageSize);
+    state.galleryPageCount = Math.max(1, Number(data.page_count || 1));
     renderGallery(data.items || []);
     const shown = (data.items || []).length;
-    els.gallerySummary.textContent = `${shown} of ${data.total || 0} runs from ${data.dir || "data/generated"}`;
+    const start = state.galleryTotal ? ((state.galleryPage - 1) * state.galleryPageSize) + 1 : 0;
+    const end = state.galleryTotal ? Math.min(start + shown - 1, state.galleryTotal) : 0;
+    els.gallerySummary.textContent = `${start}-${end} of ${state.galleryTotal} runs from ${data.dir || "data/generated"}`;
+    updateGalleryPager();
   } catch (error) {
     els.gallerySummary.textContent = error.message;
     els.galleryGrid.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+    updateGalleryPager();
   }
+}
+
+function updateGalleryPager() {
+  els.galleryPrevPageBtn.disabled = state.galleryPage <= 1;
+  els.galleryNextPageBtn.disabled = state.galleryPage >= state.galleryPageCount;
+  els.galleryPageInfo.textContent = `Page ${state.galleryPage} / ${state.galleryPageCount}`;
 }
 
 function renderGallery(items) {
@@ -820,6 +924,7 @@ function renderGalleryCard(run) {
 
   const imageSize = run.image_size || {};
   const sampling = run.sampling || run.metadata?.sampling || {};
+  const workflow = run.workflow || run.metadata?.workflow || {};
   const prompt = run.final_prompt || "";
   const selectedTags = splitSelectedTags(run.selected_tags);
   const body = document.createElement("div");
@@ -831,6 +936,7 @@ function renderGalleryCard(run) {
     </div>
     <div class="gallery-meta-line">
       <span>${escapeHtml(formatDateTime(run.created_at))}</span>
+      <span>${escapeHtml(workflowLabel(workflow))}</span>
       <span>${escapeHtml(imageSizeLabel(imageSize))}</span>
       <span>${escapeHtml(samplingLabel(sampling))}</span>
       <span>${Number(run.images?.length || 0)} image(s)</span>
@@ -867,6 +973,10 @@ function samplingLabel(sampling) {
   return `${sampling.steps || "?"} steps / CFG ${sampling.cfg ?? "?"}`;
 }
 
+function workflowLabel(workflow) {
+  return workflow?.label || workflow?.id || "workflow unknown";
+}
+
 function splitSelectedTags(selectedTags) {
   if (!Array.isArray(selectedTags)) return [];
   return selectedTags
@@ -879,8 +989,14 @@ async function runGenerate() {
   const selectedTags = [...state.selected.values()];
   const useLlm = els.useLlmInput.checked;
   const submitToComfy = els.submitComfyInput.checked;
+  const rawPrefix = els.rawPrefixInput.value;
+  const extraDirection = els.extraDirectionInput.value;
+  const requestSignature = promptInputSignature(selectedTags, rawPrefix, extraDirection);
   setBusy("generate", true, useLlm ? "Generating prompt..." : (submitToComfy ? "Generating with ComfyUI..." : "Writing workflow..."));
   try {
+    if (!useLlm) {
+      updatePromptFromState();
+    }
     let finalPrompt = els.finalPromptInput.value;
     let promptMode = useLlm ? "llm" : "raw";
 
@@ -889,9 +1005,10 @@ async function runGenerate() {
         method: "POST",
         body: JSON.stringify({
           tags: selectedTags,
-          extra_direction: els.extraDirectionInput.value,
+          extra_direction: extraDirection,
           use_llm: true,
-          raw_prefix: els.rawPrefixInput.value,
+          raw_prefix: rawPrefix,
+          workflow_id: currentWorkflowId(),
           ...currentImageSize(),
           ...currentSampling(),
         }),
@@ -899,26 +1016,32 @@ async function runGenerate() {
       finalPrompt = prepared.final_prompt;
       promptMode = prepared.mode || "llm";
       els.finalPromptInput.value = finalPrompt;
-      state.finalEdited = true;
+      markFinalPromptCurrent(selectedTags, true, rawPrefix, extraDirection);
+      if (requestSignature !== promptInputSignature()) {
+        updatePromptFromState();
+      }
       setBusy("generate", true, submitToComfy ? "Generating with ComfyUI..." : "Writing workflow...");
     }
 
     const payload = {
       tags: selectedTags,
-      extra_direction: els.extraDirectionInput.value,
+      extra_direction: extraDirection,
       use_llm: false,
-      raw_prefix: els.rawPrefixInput.value,
+      raw_prefix: rawPrefix,
       final_prompt: finalPrompt,
       prompt_prepared: useLlm,
       prompt_mode: promptMode,
       submit_to_comfyui: submitToComfy,
+      workflow_id: currentWorkflowId(),
       ...currentImageSize(),
       ...currentSampling(),
     };
     const result = await api("/api/generate", { method: "POST", body: JSON.stringify(payload) });
     els.finalPromptInput.value = result.final_prompt;
-    state.finalEdited = true;
-    updatePromptFromState();
+    markFinalPromptCurrent(selectedTags, true, rawPrefix, extraDirection);
+    if (requestSignature !== promptInputSignature()) {
+      updatePromptFromState();
+    }
     appendResult(result, "Selected Tags");
     if (state.galleryLoaded) loadGallery();
     setBusy("generate", false, result.comfyui?.submitted ? "Generation finished." : "Workflow written. ComfyUI submit is off.", "done");
@@ -944,6 +1067,7 @@ async function runRandom() {
       raw_prefix: els.rawPrefixInput.value,
       extra_direction: els.randomExtraInput.value,
       submit_to_comfyui: els.randomSubmitComfyInput.checked,
+      workflow_id: currentWorkflowId(),
       ...currentImageSize(),
       ...currentSampling(),
     };
@@ -1064,9 +1188,20 @@ els.clearFiltersBtn.addEventListener("click", () => {
 els.galleryBtn.addEventListener("click", () => {
   setGalleryMode(!els.workspace.classList.contains("gallery-mode"));
 });
-els.refreshGalleryBtn.addEventListener("click", loadGallery);
+els.refreshGalleryBtn.addEventListener("click", () => loadGallery());
+els.galleryPrevPageBtn.addEventListener("click", () => {
+  if (state.galleryPage <= 1) return;
+  state.galleryPage -= 1;
+  loadGallery();
+});
+els.galleryNextPageBtn.addEventListener("click", () => {
+  if (state.galleryPage >= state.galleryPageCount) return;
+  state.galleryPage += 1;
+  loadGallery();
+});
 els.gallerySearchInput.addEventListener("input", event => {
   state.galleryQuery = event.target.value;
+  state.galleryPage = 1;
   window.clearTimeout(els.gallerySearchInput._timer);
   els.gallerySearchInput._timer = window.setTimeout(loadGallery, 180);
 });
@@ -1100,7 +1235,11 @@ els.clearTagsBtn.addEventListener("click", () => {
 els.rawPrefixInput.addEventListener("input", () => updatePromptFromState());
 els.extraDirectionInput.addEventListener("input", () => updatePromptFromState());
 els.finalPromptInput.addEventListener("input", () => {
-  state.finalEdited = true;
+  markFinalPromptCurrent([...state.selected.values()], true);
+});
+els.workflowSelect.addEventListener("change", event => {
+  state.activeWorkflowId = event.target.value;
+  applyWorkflowDefaults(workflowById(state.activeWorkflowId), true);
 });
 els.selectedModeBtn.addEventListener("click", () => setMode("selected"));
 els.randomModeBtn.addEventListener("click", () => setMode("random"));
